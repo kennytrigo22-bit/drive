@@ -7,8 +7,8 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 1 | Architecture, contraintes o2switch, schéma de base de données | ✅ Fait |
 | 2 | Fondations (monorepo, Prisma, config, variables d'environnement) | ✅ Fait |
 | 3 | Authentification OTP, sessions, rôles | ✅ Backend fait — frontend login connecté |
-| 4 | Gestion documentaire (dossiers, fichiers, import, stockage privé) | ⏳ À venir |
-| 5 | Partage (permissions, liens, invitations, dossiers protégés) | ⏳ À venir |
+| 4 | Gestion documentaire (dossiers, fichiers, import, stockage privé) | ✅ Backend fait |
+| 5 | Partage (permissions, liens, invitations, dossiers protégés) | ✅ Backend fait |
 | 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ⏳ À venir |
 | 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ⏳ À venir |
 | 8 | Design et finitions (dashboard, animations, responsive) | ⏳ À venir |
@@ -33,8 +33,29 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 - En-têtes de sécurité (Helmet/CSP), CORS restreint, rate limiting global et dédié aux routes
   d'authentification, compression HTTP.
 
-## Prochaine étape immédiate (phase 4)
+## Ce qui est en place (phases 4-5)
 
-Dossiers et fichiers : CRUD dossiers/sous-dossiers, import fichiers/dossiers avec
-glisser-déposer, stockage sur disque hors répertoire public avec noms internes aléatoires,
-endpoint de téléchargement/streaming protégé par vérification des droits côté serveur.
+- Dossiers/fichiers : CRUD complet, sous-dossiers, favoris, corbeille/restauration,
+  suppression définitive, fil d'Ariane, déplacement avec détection des cycles,
+  copie, versionnage des fichiers, upload simple/multiple/dossier complet avec
+  reconstruction de l'arborescence, détection des conflits de noms, quota par
+  utilisateur, téléchargement en streaming avec support Range.
+- Permissions par élément avec héritage contrôlé (jamais de propagation accidentelle
+  à un sous-dossier non explicitement inclus).
+- Partage par e-mail (création de compte destinataire, notification, révocation),
+  liens publics (jeton aléatoire, expiration, mot de passe, désactivation du
+  téléchargement, révocation), dossiers protégés par mot de passe (Argon2id,
+  verrouillage après 5 tentatives), le tout appliqué en plus des permissions,
+  jamais à leur place.
+
+### Limite connue à lever en phase 8/9
+La navigation dans un lien public ne descend actuellement que dans le dossier
+directement ciblé par le lien (pas encore dans ses sous-dossiers) — à étendre
+avec la navigation imbriquée côté frontend.
+
+## Prochaine étape immédiate (phase 6)
+
+Prévisualisation documentaire : PDF.js, rendu Word/Excel/PowerPoint côté client
+(mammoth.js, SheetJS, lecteur PPTX JS — décision prise en phase 1), lecteur
+image/vidéo/audio, le tout respectant strictement les permissions (jamais
+d'URL de fichier directement exposée).
