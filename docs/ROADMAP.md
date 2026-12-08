@@ -10,7 +10,7 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 4 | Gestion documentaire (dossiers, fichiers, import, stockage privé) | ✅ Backend fait |
 | 5 | Partage (permissions, liens, invitations, dossiers protégés) | ✅ Backend fait |
 | 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ✅ Fait |
-| 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ⏳ À venir |
+| 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ✅ Fait |
 | 8 | Design et finitions (dashboard, animations, responsive) | ⏳ Interface Drive minimale posée, polish à venir |
 | 9 | Sécurité et tests | ⏳ À venir |
 | 10 | Déploiement o2switch | ⏳ À venir |
@@ -73,8 +73,26 @@ avec la navigation imbriquée côté frontend.
 - Pas encore d'interface pour le partage (fenêtre « Partager », dossiers protégés,
   gestion des liens) — le backend existe, le frontend reste à construire.
 
-## Prochaine étape immédiate (phase 7)
+## Ce qui est en place (phase 7)
 
-Administration : gestion des utilisateurs (créer/désactiver/rôles/sessions),
-vue des espaces de stockage et partages actifs, paramètres généraux, journal
-d'audit consultable.
+- Paramètres système (durée OTP, durée de session, taille max d'upload, domaine
+  interne) stockés en base et réellement appliqués par les services concernés —
+  pas une simple vitrine. Un administrateur qui change la durée de session dans
+  l'écran Paramètres voit cette durée utilisée dès la connexion suivante.
+- Gestion des utilisateurs, vue stockage/partages/liens/dossiers protégés avec
+  révocation admin, journal d'audit paginé.
+- Interface d'administration (onglets) accessible depuis la barre latérale pour
+  les comptes administrateurs.
+
+### Limite connue
+Les tables `Role`/`Permission`/`RolePermission` existent dans le schéma pour une
+RBAC fine future, mais ne sont pas encore utilisées : le contrôle admin repose
+pour l'instant uniquement sur le booléen `User.isAdmin`, ce qui correspond au
+besoin actuel (section 12 du cahier des charges ne demande que deux niveaux).
+
+## Prochaine étape immédiate (phase 8)
+
+Design et finitions : identité visuelle complète, interface de partage
+(fenêtre "Partager", gestion des liens, dossiers protégés) côté frontend,
+animations Framer Motion, responsive mobile, états vides/squelettes, favoris/
+récents/corbeille dans l'UI.
