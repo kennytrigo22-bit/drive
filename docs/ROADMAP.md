@@ -9,9 +9,9 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 3 | Authentification OTP, sessions, rôles | ✅ Backend fait — frontend login connecté |
 | 4 | Gestion documentaire (dossiers, fichiers, import, stockage privé) | ✅ Backend fait |
 | 5 | Partage (permissions, liens, invitations, dossiers protégés) | ✅ Backend fait |
-| 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ⏳ À venir |
+| 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ✅ Fait |
 | 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ⏳ À venir |
-| 8 | Design et finitions (dashboard, animations, responsive) | ⏳ À venir |
+| 8 | Design et finitions (dashboard, animations, responsive) | ⏳ Interface Drive minimale posée, polish à venir |
 | 9 | Sécurité et tests | ⏳ À venir |
 | 10 | Déploiement o2switch | ⏳ À venir |
 
@@ -53,9 +53,28 @@ La navigation dans un lien public ne descend actuellement que dans le dossier
 directement ciblé par le lien (pas encore dans ses sous-dossiers) — à étendre
 avec la navigation imbriquée côté frontend.
 
-## Prochaine étape immédiate (phase 6)
+## Ce qui est en place (phase 6) + interface Drive de test
 
-Prévisualisation documentaire : PDF.js, rendu Word/Excel/PowerPoint côté client
-(mammoth.js, SheetJS, lecteur PPTX JS — décision prise en phase 1), lecteur
-image/vidéo/audio, le tout respectant strictement les permissions (jamais
-d'URL de fichier directement exposée).
+- Prévisualisation PDF (pdf.js), Word (mammoth.js), Excel/CSV (SheetJS), PowerPoint
+  (extraction du texte des diapositives via JSZip — pas de rendu graphique fidèle,
+  conformément au choix de la phase 1), images (zoom), vidéo/audio (lecteur natif
+  avec streaming Range côté backend).
+- Chargement à la demande (code splitting) des bibliothèques lourdes de rendu.
+- Interface Drive minimale (navigation, création de dossier, import avec
+  progression, favoris, corbeille, téléchargement, ouverture de la prévisualisation)
+  ajoutée en avance sur la phase 8 pour pouvoir tester les phases 4 à 6 de bout en
+  bout. Le design définitif (identité visuelle complète, animations Framer Motion,
+  responsive mobile, états vides/squelettes soignés) reste à faire en phase 8.
+
+### Limites connues à lever plus tard
+- La navigation dans un lien public ne descend pas encore dans les sous-dossiers.
+- La prévisualisation PowerPoint n'affiche que le texte extrait, pas la mise en
+  page réelle des diapositives (contrainte o2switch, décidée en phase 1).
+- Pas encore d'interface pour le partage (fenêtre « Partager », dossiers protégés,
+  gestion des liens) — le backend existe, le frontend reste à construire.
+
+## Prochaine étape immédiate (phase 7)
+
+Administration : gestion des utilisateurs (créer/désactiver/rôles/sessions),
+vue des espaces de stockage et partages actifs, paramètres généraux, journal
+d'audit consultable.
