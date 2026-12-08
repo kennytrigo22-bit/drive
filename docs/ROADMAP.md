@@ -70,8 +70,7 @@ avec la navigation imbriquée côté frontend.
 - La navigation dans un lien public ne descend pas encore dans les sous-dossiers.
 - La prévisualisation PowerPoint n'affiche que le texte extrait, pas la mise en
   page réelle des diapositives (contrainte o2switch, décidée en phase 1).
-- Pas encore d'interface pour le partage (fenêtre « Partager », dossiers protégés,
-  gestion des liens) — le backend existe, le frontend reste à construire.
+- ~~Pas encore d'interface pour le partage~~ → fait (voir phase 7bis ci-dessous).
 
 ## Ce qui est en place (phase 7)
 
@@ -89,6 +88,14 @@ Les tables `Role`/`Permission`/`RolePermission` existent dans le schéma pour un
 RBAC fine future, mais ne sont pas encore utilisées : le contrôle admin repose
 pour l'instant uniquement sur le booléen `User.isAdmin`, ce qui correspond au
 besoin actuel (section 12 du cahier des charges ne demande que deux niveaux).
+
+## Interface de partage (frontend, en avance sur la phase 8)
+
+- Fenêtre « Partager » (Personnes / Lien / Protection), vues « Partagés avec
+  moi » / « Partagés par moi », page publique `/s/:token` sans connexion.
+- À prévoir en phase 10 (déploiement) : le serveur doit répondre à `/s/:token`
+  avec `index.html` (SPA fallback) — un rewrite Apache/.htaccess ou une route
+  catch-all côté Express, selon la configuration finale o2switch.
 
 ## Prochaine étape immédiate (phase 8)
 
