@@ -3,9 +3,14 @@ import { api } from "@/lib/api";
 import { LoginPage } from "@/pages/LoginPage";
 import { DrivePage } from "@/pages/DrivePage";
 import { AdminPage } from "@/pages/AdminPage";
+import { PublicSharePage } from "@/pages/PublicSharePage";
 import type { AuthUser } from "@/types/auth";
 
 type View = "drive" | "admin";
+
+// A link shared "with anyone who has it" (/s/:token) needs no login at all —
+// checked before the authenticated app below ever mounts.
+const publicShareMatch = window.location.pathname.match(/^\/s\/([^/]+)/);
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -13,6 +18,10 @@ export function App() {
   const [view, setView] = useState<View>("drive");
 
   useEffect(() => {
+    if (publicShareMatch) {
+      setChecking(false);
+      return;
+    }
     api
       .get("/auth/me")
       .then(({ data }) => setUser(data.user))
@@ -21,6 +30,10 @@ export function App() {
   }, []);
 
   if (checking) return null;
+
+  if (publicShareMatch) {
+    return <PublicSharePage token={publicShareMatch[1]!} />;
+  }
 
   if (!user) {
     return <LoginPage onAuthenticated={setUser} />;
