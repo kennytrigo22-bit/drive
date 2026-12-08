@@ -42,6 +42,37 @@ export async function toggleFolderFavorite(folderId: string, favorite: boolean):
   await api.post(`/folders/${folderId}/favorite`, { favorite });
 }
 
+export async function listFavorites(): Promise<{ folders: FolderItem[]; files: FileItem[] }> {
+  const { data } = await api.get("/library/favorites");
+  return data;
+}
+
+export async function listRecent(): Promise<{ files: FileItem[] }> {
+  const { data } = await api.get("/library/recent");
+  return data;
+}
+
+export async function listTrash(): Promise<{ folders: FolderItem[]; files: FileItem[] }> {
+  const { data } = await api.get("/trash");
+  return data;
+}
+
+export async function restoreFolder(folderId: string): Promise<void> {
+  await api.post(`/folders/${folderId}/restore`);
+}
+
+export async function restoreFile(fileId: string): Promise<void> {
+  await api.post(`/files/${fileId}/restore`);
+}
+
+export async function purgeFolder(folderId: string): Promise<void> {
+  await api.delete(`/folders/${folderId}/purge`);
+}
+
+export async function purgeFile(fileId: string): Promise<void> {
+  await api.delete(`/files/${fileId}/purge`);
+}
+
 export async function uploadFiles(params: {
   folderId: string | null;
   fileList: FileList;

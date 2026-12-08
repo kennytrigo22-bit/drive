@@ -45,6 +45,12 @@ export async function restore(req: Request, res: Response) {
   res.json({ message: "Dossier restauré." });
 }
 
+export async function purge(req: Request, res: Response) {
+  const folderId = z.string().uuid().parse(req.params.folderId);
+  await folderService.purgeFolder({ userId: req.user!.id, folderId });
+  res.json({ message: "Dossier supprimé définitivement." });
+}
+
 export async function list(req: Request, res: Response) {
   const parentId = req.query.parentId ? z.string().uuid().parse(req.query.parentId) : null;
   const result = await folderService.listFolderContents({ userId: req.user!.id, folderId: parentId });

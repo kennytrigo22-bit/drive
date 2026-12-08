@@ -20,6 +20,7 @@ folderRouter.post("/:folderId/move", asyncHandler(folderController.move));
 folderRouter.post("/:folderId/favorite", asyncHandler(folderController.favorite));
 folderRouter.delete("/:folderId", asyncHandler(folderController.remove));
 folderRouter.post("/:folderId/restore", asyncHandler(folderController.restore));
+folderRouter.delete("/:folderId/purge", asyncHandler(folderController.purge));
 
 folderRouter.post("/:folderId/password", asyncHandler(protectedFolderController.setPassword));
 folderRouter.delete("/:folderId/password", asyncHandler(protectedFolderController.removePassword));

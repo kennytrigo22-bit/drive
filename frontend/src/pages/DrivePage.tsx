@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Folder, FileText, Upload, FolderPlus, Star, Trash2, Download, LogOut, ShieldCheck, Share2, Users,
-  SendHorizontal, Menu, X, Grid2x2, List, Pencil, Eye, FolderInput, UploadCloud,
+  SendHorizontal, Menu, X, Grid2x2, List, Pencil, Eye, FolderInput, UploadCloud, Clock, RotateCcw,
+  CheckSquare, Square, XCircle,
 } from "lucide-react";
 import {
   listFolder, createFolder, renameFolder, renameFile, deleteFolder, deleteFile, uploadFiles,
   toggleFileFavorite, toggleFolderFavorite, getBreadcrumb, fileDownloadUrl,
+  listFavorites, listRecent, listTrash, restoreFolder, restoreFile, purgeFolder, purgeFile,
 } from "@/lib/drive";
 import { listSharedWithMe, listSharedByMe, revokeShare } from "@/lib/share";
 import { formatBytes } from "@/lib/format";
@@ -24,9 +26,17 @@ import { useConfirm } from "@/components/ui/ConfirmProvider";
 import { usePrompt } from "@/components/ui/PromptProvider";
 import type { AuthUser } from "@/types/auth";
 
-type View = "mydrive" | "sharedWithMe" | "sharedByMe";
+type View = "mydrive" | "sharedWithMe" | "sharedByMe" | "favorites" | "recent" | "trash";
 type SortKey = "name" | "updatedAt" | "sizeBytes";
 type ViewMode = "grid" | "list";
+
+/** Selection keys are prefixed by kind so a folder and a file can never collide. */
+function folderKey(id: string): string {
+  return `folder:${id}`;
+}
+function fileKey(id: string): string {
+  return `file:${id}`;
+}
 
 export function DrivePage({
   user,
@@ -56,6 +66,8 @@ export function DrivePage({
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [menu, setMenu] = useState<{ position: { x: number; y: number }; items: ContextMenuItem[] } | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const dragCounter = useRef(0);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -71,6 +83,17 @@ export function DrivePage({
         const result = await listSharedWithMe();
         setFolders(result.folders);
         setFiles(result.files);
+      } else if (view === "favorites") {
+        const result = await listFavorites();
+        setFolders(result.folders);
+        setFiles(result.files);
+      } else if (view === "recent") {
+        setFolders([]);
+        setFiles((await listRecent()).files);
+      } else if (view === "trash") {
+        const result = await listTrash();
+        setFolders(result.folders);
+        setFiles(result.files);
       } else {
         setSharedByMe(await listSharedByMe());
       }
@@ -82,6 +105,13 @@ export function DrivePage({
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Selection never survives a view switch or folder navigation — stale keys from a
+  // different listing would otherwise linger and silently apply to the wrong items.
+  useEffect(() => {
+    setSelectedKeys(new Set());
+    setSelectionAnchor(null);
+  }, [view, currentFolderId]);
 
   function goToMyDrive(folderId: string | null = null) {
     setView("mydrive");
@@ -163,26 +193,176 @@ export function DrivePage({
     refresh();
   }
 
+  async function handlePurgeFolder(folder: FolderItem) {
+    const ok = await confirm({
+      title: `Supprimer définitivement « ${folder.name} » ?`,
+      description: "Cette action est irréversible : le dossier et tout son contenu seront perdus.",
+      confirmLabel: "Supprimer définitivement",
+      danger: true,
+    });
+    if (!ok) return;
+    await purgeFolder(folder.id);
+    toast.success("Dossier supprimé définitivement.");
+    refresh();
+  }
+
+  async function handlePurgeFile(file: FileItem) {
+    const ok = await confirm({
+      title: `Supprimer définitivement « ${file.name} » ?`,
+      description: "Cette action est irréversible.",
+      confirmLabel: "Supprimer définitivement",
+      danger: true,
+    });
+    if (!ok) return;
+    await purgeFile(file.id);
+    toast.success("Fichier supprimé définitivement.");
+    refresh();
+  }
+
   async function handleLogout() {
     await api.post("/auth/logout");
     onLogout();
   }
 
   const canModify = view === "mydrive";
+  const isTrashView = view === "trash";
+
+  const sortedFolders = [...folders].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedFiles = [...files].sort((a, b) => {
+    if (sortKey === "name") return a.name.localeCompare(b.name);
+    if (sortKey === "sizeBytes") return Number(b.sizeBytes) - Number(a.sizeBytes);
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+  // Mirrors render order (folders first, then files) so shift-click range selection
+  // selects exactly what visually sits between the anchor and the clicked item.
+  const selectableKeys = [...sortedFolders.map((f) => folderKey(f.id)), ...sortedFiles.map((f) => fileKey(f.id))];
+
+  function toggleSelection(key: string, index: number, e: React.MouseEvent) {
+    if (e.shiftKey && selectionAnchor !== null) {
+      const [start, end] = selectionAnchor < index ? [selectionAnchor, index] : [index, selectionAnchor];
+      setSelectedKeys(new Set(selectableKeys.slice(start, end + 1)));
+    } else if (e.ctrlKey || e.metaKey) {
+      setSelectedKeys((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      setSelectionAnchor(index);
+    } else {
+      setSelectedKeys(new Set([key]));
+      setSelectionAnchor(index);
+    }
+  }
+
+  function clearSelection() {
+    setSelectedKeys(new Set());
+    setSelectionAnchor(null);
+  }
+
+  const selectedFolderIds = sortedFolders
+    .filter((f) => selectedKeys.has(folderKey(f.id)))
+    .map((f) => f.id);
+  const selectedFileIds = sortedFiles
+    .filter((f) => selectedKeys.has(fileKey(f.id)))
+    .map((f) => f.id);
+
+  async function handleBulkDelete() {
+    const count = selectedFolderIds.length + selectedFileIds.length;
+    const ok = await confirm({
+      title: `Déplacer ${count} élément(s) vers la corbeille ?`,
+      description: "Vous pourrez les restaurer depuis la corbeille.",
+      confirmLabel: "Déplacer",
+      danger: true,
+    });
+    if (!ok) return;
+    await Promise.all([
+      ...selectedFolderIds.map((id) => deleteFolder(id)),
+      ...selectedFileIds.map((id) => deleteFile(id)),
+    ]);
+    toast.success(`${count} élément(s) déplacé(s) vers la corbeille.`);
+    clearSelection();
+    refresh();
+  }
+
+  async function handleBulkRestore() {
+    const count = selectedFolderIds.length + selectedFileIds.length;
+    await Promise.all([
+      ...selectedFolderIds.map((id) => restoreFolder(id)),
+      ...selectedFileIds.map((id) => restoreFile(id)),
+    ]);
+    toast.success(`${count} élément(s) restauré(s).`);
+    clearSelection();
+    refresh();
+  }
+
+  async function handleBulkPurge() {
+    const count = selectedFolderIds.length + selectedFileIds.length;
+    const ok = await confirm({
+      title: `Supprimer définitivement ${count} élément(s) ?`,
+      description: "Cette action est irréversible.",
+      confirmLabel: "Supprimer définitivement",
+      danger: true,
+    });
+    if (!ok) return;
+    await Promise.all([
+      ...selectedFolderIds.map((id) => purgeFolder(id)),
+      ...selectedFileIds.map((id) => purgeFile(id)),
+    ]);
+    toast.success(`${count} élément(s) supprimé(s) définitivement.`);
+    clearSelection();
+    refresh();
+  }
+
+  async function handleBulkUnfavorite() {
+    const count = selectedFolderIds.length + selectedFileIds.length;
+    await Promise.all([
+      ...selectedFolderIds.map((id) => toggleFolderFavorite(id, false)),
+      ...selectedFileIds.map((id) => toggleFileFavorite(id, false)),
+    ]);
+    toast.success(`${count} élément(s) retiré(s) des favoris.`);
+    clearSelection();
+    refresh();
+  }
+
+  function handleBulkDownload() {
+    for (const fileId of selectedFileIds) {
+      const file = sortedFiles.find((f) => f.id === fileId);
+      if (!file) continue;
+      const a = document.createElement("a");
+      a.href = fileDownloadUrl(file.id);
+      a.download = file.name;
+      a.click();
+    }
+  }
 
   function openFolderContextMenu(e: React.MouseEvent, folder: FolderItem) {
     e.preventDefault();
     e.stopPropagation();
+
+    if (isTrashView) {
+      setMenu({
+        position: { x: e.clientX, y: e.clientY },
+        items: [
+          { label: "Restaurer", icon: <RotateCcw size={15} />, onSelect: () => restoreFolder(folder.id).then(() => { toast.success("Dossier restauré."); refresh(); }) },
+          { label: "Supprimer définitivement", icon: <Trash2 size={15} />, danger: true, onSelect: () => handlePurgeFolder(folder) },
+        ],
+      });
+      return;
+    }
+
     const items: ContextMenuItem[] = [
       { label: "Ouvrir", icon: <Folder size={15} />, onSelect: () => goToMyDrive(folder.id) },
     ];
     if (canModify) {
       items.push(
         { label: "Partager", icon: <Share2 size={15} />, onSelect: () => setShareTarget({ folderId: folder.id, name: folder.name, isFolder: true }) },
-        { label: "Renommer", icon: <Pencil size={15} />, onSelect: () => handleRenameFolder(folder) },
-        { label: folder.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris", icon: <Star size={15} />, onSelect: () => toggleFolderFavorite(folder.id, !folder.isFavorite).then(refresh) },
-        { label: "Supprimer", icon: <Trash2 size={15} />, danger: true, onSelect: () => handleDeleteFolder(folder) }
+        { label: "Renommer", icon: <Pencil size={15} />, onSelect: () => handleRenameFolder(folder) }
       );
+    }
+    items.push({ label: folder.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris", icon: <Star size={15} />, onSelect: () => toggleFolderFavorite(folder.id, !folder.isFavorite).then(refresh) });
+    if (canModify) {
+      items.push({ label: "Supprimer", icon: <Trash2 size={15} />, danger: true, onSelect: () => handleDeleteFolder(folder) });
     }
     setMenu({ position: { x: e.clientX, y: e.clientY }, items });
   }
@@ -190,6 +370,18 @@ export function DrivePage({
   function openFileContextMenu(e: React.MouseEvent, file: FileItem) {
     e.preventDefault();
     e.stopPropagation();
+
+    if (isTrashView) {
+      setMenu({
+        position: { x: e.clientX, y: e.clientY },
+        items: [
+          { label: "Restaurer", icon: <RotateCcw size={15} />, onSelect: () => restoreFile(file.id).then(() => { toast.success("Fichier restauré."); refresh(); }) },
+          { label: "Supprimer définitivement", icon: <Trash2 size={15} />, danger: true, onSelect: () => handlePurgeFile(file) },
+        ],
+      });
+      return;
+    }
+
     const items: ContextMenuItem[] = [];
     if (isPreviewable(file.extension)) {
       items.push({ label: "Prévisualiser", icon: <Eye size={15} />, onSelect: () => setPreviewFile(file) });
@@ -237,13 +429,6 @@ export function DrivePage({
     if (!canModify) return;
     if (e.dataTransfer.files.length > 0) handleUpload(e.dataTransfer.files);
   }
-
-  const sortedFolders = [...folders].sort((a, b) => a.name.localeCompare(b.name));
-  const sortedFiles = [...files].sort((a, b) => {
-    if (sortKey === "name") return a.name.localeCompare(b.name);
-    if (sortKey === "sizeBytes") return Number(b.sizeBytes) - Number(a.sizeBytes);
-    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-  });
 
   return (
     <div
@@ -306,7 +491,11 @@ export function DrivePage({
             </nav>
           ) : (
             <h1 className="text-sm font-medium text-ink dark:text-ink-inverted">
-              {view === "sharedWithMe" ? "Partagés avec moi" : "Partagés par moi"}
+              {view === "sharedWithMe" && "Partagés avec moi"}
+              {view === "sharedByMe" && "Partagés par moi"}
+              {view === "favorites" && "Favoris"}
+              {view === "recent" && "Récents"}
+              {view === "trash" && "Corbeille"}
             </h1>
           )}
 
@@ -379,6 +568,37 @@ export function DrivePage({
           </div>
         )}
 
+        {selectedKeys.size > 0 && (
+          <div className="flex items-center gap-3 px-4 md:px-6 py-2 bg-brand-50 dark:bg-brand-500/10 border-b border-border-light dark:border-border-dark">
+            <span className="text-sm text-brand-700 dark:text-brand-300 font-medium">
+              {selectedKeys.size} sélectionné{selectedKeys.size > 1 ? "s" : ""}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {isTrashView ? (
+                <>
+                  <ToolbarButton icon={<RotateCcw size={14} />} label="Restaurer" onClick={handleBulkRestore} />
+                  <ToolbarButton icon={<Trash2 size={14} />} label="Supprimer définitivement" danger onClick={handleBulkPurge} />
+                </>
+              ) : (
+                <>
+                  {selectedFileIds.length > 0 && (
+                    <ToolbarButton icon={<Download size={14} />} label="Télécharger" onClick={handleBulkDownload} />
+                  )}
+                  {view === "favorites" && (
+                    <ToolbarButton icon={<Star size={14} />} label="Retirer des favoris" onClick={handleBulkUnfavorite} />
+                  )}
+                  {canModify && (
+                    <ToolbarButton icon={<Trash2 size={14} />} label="Supprimer" danger onClick={handleBulkDelete} />
+                  )}
+                </>
+              )}
+            </div>
+            <button onClick={clearSelection} className="ml-auto flex items-center gap-1 text-xs text-ink-muted hover:text-ink dark:hover:text-ink-inverted">
+              <XCircle size={14} /> Désélectionner
+            </button>
+          </div>
+        )}
+
         <div className="flex-1 overflow-auto p-4 md:p-6">
           {loading ? (
             <SkeletonGrid />
@@ -389,18 +609,47 @@ export function DrivePage({
           ) : viewMode === "grid" ? (
             <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {sortedFolders.map((folder, i) => (
-                <GridFolderCard key={folder.id} folder={folder} index={i} canModify={canModify} onOpen={() => goToMyDrive(folder.id)} onContextMenu={(e) => openFolderContextMenu(e, folder)} onToggleFavorite={() => toggleFolderFavorite(folder.id, !folder.isFavorite).then(refresh)} onShare={() => setShareTarget({ folderId: folder.id, name: folder.name, isFolder: true })} onDelete={() => handleDeleteFolder(folder)} />
+                <GridFolderCard
+                  key={folder.id}
+                  folder={folder}
+                  index={i}
+                  canModify={canModify}
+                  readOnly={isTrashView}
+                  selected={selectedKeys.has(folderKey(folder.id))}
+                  onSelect={(e) => toggleSelection(folderKey(folder.id), i, e)}
+                  onOpen={() => !isTrashView && goToMyDrive(folder.id)}
+                  onContextMenu={(e) => openFolderContextMenu(e, folder)}
+                  onToggleFavorite={() => toggleFolderFavorite(folder.id, !folder.isFavorite).then(refresh)}
+                  onShare={() => setShareTarget({ folderId: folder.id, name: folder.name, isFolder: true })}
+                  onDelete={() => handleDeleteFolder(folder)}
+                />
               ))}
               {sortedFiles.map((file, i) => (
-                <GridFileCard key={file.id} file={file} index={sortedFolders.length + i} canModify={canModify} onOpen={() => isPreviewable(file.extension) && setPreviewFile(file)} onContextMenu={(e) => openFileContextMenu(e, file)} onToggleFavorite={() => toggleFileFavorite(file.id, !file.isFavorite).then(refresh)} onShare={() => setShareTarget({ fileId: file.id, name: file.name, isFolder: false })} onDelete={() => handleDeleteFile(file)} />
+                <GridFileCard
+                  key={file.id}
+                  file={file}
+                  index={sortedFolders.length + i}
+                  canModify={canModify}
+                  readOnly={isTrashView}
+                  selected={selectedKeys.has(fileKey(file.id))}
+                  onSelect={(e) => toggleSelection(fileKey(file.id), sortedFolders.length + i, e)}
+                  onOpen={() => !isTrashView && isPreviewable(file.extension) && setPreviewFile(file)}
+                  onContextMenu={(e) => openFileContextMenu(e, file)}
+                  onToggleFavorite={() => toggleFileFavorite(file.id, !file.isFavorite).then(refresh)}
+                  onShare={() => setShareTarget({ fileId: file.id, name: file.name, isFolder: false })}
+                  onDelete={() => handleDeleteFile(file)}
+                />
               ))}
             </motion.div>
           ) : (
             <ListView
               folders={sortedFolders}
               files={sortedFiles}
-              onOpenFolder={(f) => goToMyDrive(f.id)}
-              onOpenFile={(f) => isPreviewable(f.extension) && setPreviewFile(f)}
+              selectedKeys={selectedKeys}
+              onSelectFolder={(f, i, e) => toggleSelection(folderKey(f.id), i, e)}
+              onSelectFile={(f, i, e) => toggleSelection(fileKey(f.id), sortedFolders.length + i, e)}
+              onOpenFolder={(f) => !isTrashView && goToMyDrive(f.id)}
+              onOpenFile={(f) => !isTrashView && isPreviewable(f.extension) && setPreviewFile(f)}
               onFolderContextMenu={openFolderContextMenu}
               onFileContextMenu={openFileContextMenu}
             />
@@ -447,8 +696,11 @@ function Sidebar({
         </button>
       </div>
       <SidebarItem icon={<Folder size={16} />} label="Mon Drive" active={view === "mydrive"} onClick={onGoDrive} />
+      <SidebarItem icon={<Clock size={16} />} label="Récents" active={view === "recent"} onClick={() => onSwitchView("recent")} />
+      <SidebarItem icon={<Star size={16} />} label="Favoris" active={view === "favorites"} onClick={() => onSwitchView("favorites")} />
       <SidebarItem icon={<Users size={16} />} label="Partagés avec moi" active={view === "sharedWithMe"} onClick={() => onSwitchView("sharedWithMe")} />
       <SidebarItem icon={<SendHorizontal size={16} />} label="Partagés par moi" active={view === "sharedByMe"} onClick={() => onSwitchView("sharedByMe")} />
+      <SidebarItem icon={<Trash2 size={16} />} label="Corbeille" active={view === "trash"} onClick={() => onSwitchView("trash")} />
       <div className="flex-1" />
       {user.isAdmin && <SidebarItem icon={<ShieldCheck size={16} />} label="Administration" onClick={onOpenAdmin} />}
       <div className="px-2 py-2 border-t border-border-light dark:border-border-dark text-xs text-ink-muted truncate">
@@ -505,13 +757,34 @@ function SidebarItem({ icon, label, active, onClick }: { icon: React.ReactNode; 
 }
 
 function EmptyState({ view }: { view: View }) {
+  const Icon = view === "favorites" ? Star : view === "recent" ? Clock : view === "trash" ? Trash2 : Folder;
+  const message =
+    view === "sharedWithMe" ? "Rien n'a encore été partagé avec vous."
+    : view === "favorites" ? "Aucun favori pour l'instant. Ajoutez-en depuis Mon Drive."
+    : view === "recent" ? "Aucune activité récente sur vos fichiers."
+    : view === "trash" ? "La corbeille est vide."
+    : "Ce dossier est vide. Importez un fichier ou créez un sous-dossier.";
+
   return (
     <div className="flex flex-col items-center justify-center h-64 text-center text-ink-muted">
-      <Folder size={40} className="mb-3 opacity-40" />
-      <p className="text-sm">
-        {view === "sharedWithMe" ? "Rien n'a encore été partagé avec vous." : "Ce dossier est vide. Importez un fichier ou créez un sous-dossier."}
-      </p>
+      <Icon size={40} className="mb-3 opacity-40" />
+      <p className="text-sm">{message}</p>
     </div>
+  );
+}
+
+function ToolbarButton({ icon, label, onClick, danger }: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border ${
+        danger
+          ? "border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-500/10"
+          : "border-border-light dark:border-border-dark text-ink-muted hover:bg-white dark:hover:bg-white/5"
+      }`}
+    >
+      {icon} {label}
+    </button>
   );
 }
 
@@ -520,8 +793,9 @@ const cardMotion = {
   animate: (i: number) => ({ opacity: 1, y: 0, transition: { delay: Math.min(i * 0.02, 0.3) } }),
 };
 
-function GridFolderCard({ folder, index, canModify, onOpen, onContextMenu, onToggleFavorite, onShare, onDelete }: {
-  folder: FolderItem; index: number; canModify: boolean; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
+function GridFolderCard({ folder, index, canModify, readOnly, selected, onSelect, onOpen, onContextMenu, onToggleFavorite, onShare, onDelete }: {
+  folder: FolderItem; index: number; canModify: boolean; readOnly?: boolean; selected: boolean; onSelect: (e: React.MouseEvent) => void;
+  onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
   onToggleFavorite: () => void; onShare: () => void; onDelete: () => void;
 }) {
   return (
@@ -531,20 +805,26 @@ function GridFolderCard({ folder, index, canModify, onOpen, onContextMenu, onTog
       initial="initial"
       animate="animate"
       custom={index}
+      onClick={onSelect}
       onDoubleClick={onOpen}
       onContextMenu={onContextMenu}
-      className="group flex items-center gap-3 p-3 rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark-elevated hover:shadow-sm cursor-pointer"
+      className={`group flex items-center gap-3 p-3 rounded-xl border bg-white dark:bg-surface-dark-elevated hover:shadow-sm cursor-pointer ${
+        selected ? "border-brand-500 ring-1 ring-brand-500" : "border-border-light dark:border-border-dark"
+      }`}
     >
+      <SelectionCheckbox selected={selected} />
       <Folder className="text-brand-500 shrink-0" size={22} />
       <span className="text-sm text-ink dark:text-ink-inverted truncate flex-1">{folder.name}</span>
-      {canModify && (
+      {canModify && !readOnly && (
         <button onClick={(e) => { e.stopPropagation(); onShare(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
           <Share2 size={16} />
         </button>
       )}
-      <button onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
-        <Star size={16} fill={folder.isFavorite ? "currentColor" : "none"} />
-      </button>
+      {!readOnly && (
+        <button onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
+          <Star size={16} fill={folder.isFavorite ? "currentColor" : "none"} />
+        </button>
+      )}
       {canModify && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-red-500">
           <Trash2 size={16} />
@@ -554,8 +834,9 @@ function GridFolderCard({ folder, index, canModify, onOpen, onContextMenu, onTog
   );
 }
 
-function GridFileCard({ file, index, canModify, onOpen, onContextMenu, onToggleFavorite, onShare, onDelete }: {
-  file: FileItem; index: number; canModify: boolean; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
+function GridFileCard({ file, index, canModify, readOnly, selected, onSelect, onOpen, onContextMenu, onToggleFavorite, onShare, onDelete }: {
+  file: FileItem; index: number; canModify: boolean; readOnly?: boolean; selected: boolean; onSelect: (e: React.MouseEvent) => void;
+  onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
   onToggleFavorite: () => void; onShare: () => void; onDelete: () => void;
 }) {
   return (
@@ -565,26 +846,34 @@ function GridFileCard({ file, index, canModify, onOpen, onContextMenu, onToggleF
       initial="initial"
       animate="animate"
       custom={index}
+      onClick={onSelect}
       onDoubleClick={onOpen}
       onContextMenu={onContextMenu}
-      className="group flex items-center gap-3 p-3 rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark-elevated hover:shadow-sm cursor-pointer"
+      className={`group flex items-center gap-3 p-3 rounded-xl border bg-white dark:bg-surface-dark-elevated hover:shadow-sm cursor-pointer ${
+        selected ? "border-brand-500 ring-1 ring-brand-500" : "border-border-light dark:border-border-dark"
+      }`}
     >
+      <SelectionCheckbox selected={selected} />
       <FileText className="text-ink-muted shrink-0" size={22} />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-ink dark:text-ink-inverted truncate">{file.name}</p>
         <p className="text-xs text-ink-muted">{formatBytes(file.sizeBytes)}</p>
       </div>
-      {canModify && (
+      {canModify && !readOnly && (
         <button onClick={(e) => { e.stopPropagation(); onShare(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
           <Share2 size={16} />
         </button>
       )}
-      <button onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
-        <Star size={16} fill={file.isFavorite ? "currentColor" : "none"} />
-      </button>
-      <a href={fileDownloadUrl(file.id)} download={file.name} onClick={(e) => e.stopPropagation()} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-ink">
-        <Download size={16} />
-      </a>
+      {!readOnly && (
+        <button onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-500">
+          <Star size={16} fill={file.isFavorite ? "currentColor" : "none"} />
+        </button>
+      )}
+      {!readOnly && (
+        <a href={fileDownloadUrl(file.id)} download={file.name} onClick={(e) => e.stopPropagation()} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-ink">
+          <Download size={16} />
+        </a>
+      )}
       {canModify && (
         <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-red-500">
           <Trash2 size={16} />
@@ -594,8 +883,19 @@ function GridFileCard({ file, index, canModify, onOpen, onContextMenu, onToggleF
   );
 }
 
-function ListView({ folders, files, onOpenFolder, onOpenFile, onFolderContextMenu, onFileContextMenu }: {
+function SelectionCheckbox({ selected }: { selected: boolean }) {
+  return (
+    <span className={`shrink-0 ${selected ? "text-brand-500" : "text-ink-muted/40 opacity-0 group-hover:opacity-100"}`}>
+      {selected ? <CheckSquare size={16} /> : <Square size={16} />}
+    </span>
+  );
+}
+
+function ListView({ folders, files, selectedKeys, onSelectFolder, onSelectFile, onOpenFolder, onOpenFile, onFolderContextMenu, onFileContextMenu }: {
   folders: FolderItem[]; files: FileItem[];
+  selectedKeys: Set<string>;
+  onSelectFolder: (f: FolderItem, i: number, e: React.MouseEvent) => void;
+  onSelectFile: (f: FileItem, i: number, e: React.MouseEvent) => void;
   onOpenFolder: (f: FolderItem) => void; onOpenFile: (f: FileItem) => void;
   onFolderContextMenu: (e: React.MouseEvent, f: FolderItem) => void;
   onFileContextMenu: (e: React.MouseEvent, f: FileItem) => void;
@@ -610,34 +910,44 @@ function ListView({ folders, files, onOpenFolder, onOpenFile, onFolderContextMen
         </tr>
       </thead>
       <tbody>
-        {folders.map((folder) => (
-          <tr
-            key={folder.id}
-            onDoubleClick={() => onOpenFolder(folder)}
-            onContextMenu={(e) => onFolderContextMenu(e, folder)}
-            className="border-b border-border-light dark:border-border-dark hover:bg-white dark:hover:bg-white/5 cursor-pointer"
-          >
-            <td className="py-2 flex items-center gap-2 text-ink dark:text-ink-inverted">
-              <Folder size={16} className="text-brand-500" /> {folder.name}
-            </td>
-            <td className="py-2 text-ink-muted">—</td>
-            <td className="py-2 text-ink-muted">{new Date(folder.updatedAt).toLocaleDateString("fr-FR")}</td>
-          </tr>
-        ))}
-        {files.map((file) => (
-          <tr
-            key={file.id}
-            onDoubleClick={() => onOpenFile(file)}
-            onContextMenu={(e) => onFileContextMenu(e, file)}
-            className="border-b border-border-light dark:border-border-dark hover:bg-white dark:hover:bg-white/5 cursor-pointer"
-          >
-            <td className="py-2 flex items-center gap-2 text-ink dark:text-ink-inverted">
-              <FileText size={16} className="text-ink-muted" /> {file.name}
-            </td>
-            <td className="py-2 text-ink-muted">{formatBytes(file.sizeBytes)}</td>
-            <td className="py-2 text-ink-muted">{new Date(file.updatedAt).toLocaleDateString("fr-FR")}</td>
-          </tr>
-        ))}
+        {folders.map((folder, i) => {
+          const selected = selectedKeys.has(folderKey(folder.id));
+          return (
+            <tr
+              key={folder.id}
+              onClick={(e) => onSelectFolder(folder, i, e)}
+              onDoubleClick={() => onOpenFolder(folder)}
+              onContextMenu={(e) => onFolderContextMenu(e, folder)}
+              className={`group border-b border-border-light dark:border-border-dark hover:bg-white dark:hover:bg-white/5 cursor-pointer ${selected ? "bg-brand-50 dark:bg-brand-500/10" : ""}`}
+            >
+              <td className="py-2 flex items-center gap-2 text-ink dark:text-ink-inverted">
+                <SelectionCheckbox selected={selected} />
+                <Folder size={16} className="text-brand-500" /> {folder.name}
+              </td>
+              <td className="py-2 text-ink-muted">—</td>
+              <td className="py-2 text-ink-muted">{new Date(folder.updatedAt).toLocaleDateString("fr-FR")}</td>
+            </tr>
+          );
+        })}
+        {files.map((file, i) => {
+          const selected = selectedKeys.has(fileKey(file.id));
+          return (
+            <tr
+              key={file.id}
+              onClick={(e) => onSelectFile(file, i, e)}
+              onDoubleClick={() => onOpenFile(file)}
+              onContextMenu={(e) => onFileContextMenu(e, file)}
+              className={`group border-b border-border-light dark:border-border-dark hover:bg-white dark:hover:bg-white/5 cursor-pointer ${selected ? "bg-brand-50 dark:bg-brand-500/10" : ""}`}
+            >
+              <td className="py-2 flex items-center gap-2 text-ink dark:text-ink-inverted">
+                <SelectionCheckbox selected={selected} />
+                <FileText size={16} className="text-ink-muted" /> {file.name}
+              </td>
+              <td className="py-2 text-ink-muted">{formatBytes(file.sizeBytes)}</td>
+              <td className="py-2 text-ink-muted">{new Date(file.updatedAt).toLocaleDateString("fr-FR")}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

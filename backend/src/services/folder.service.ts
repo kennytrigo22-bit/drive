@@ -1,6 +1,7 @@
 import { prisma } from "@/config/prisma";
 import { requireFolderAccess } from "@/services/permission.service";
 import { logActivity } from "@/services/activityLog.service";
+import { storage } from "@/services/storage.service";
 import { AppError } from "@/middlewares/errorHandler";
 import type { Folder } from "@prisma/client";
 
@@ -100,6 +101,41 @@ export async function restoreFolder(params: { userId: string; folderId: string }
   await requireFolderAccess(params.userId, params.folderId, "EDITOR");
   await prisma.folder.update({ where: { id: params.folderId }, data: { trashedAt: null } });
   await logActivity({ userId: params.userId, action: "FOLDER_RESTORED", folderId: params.folderId });
+}
+
+/** Deletes every file's blob + DB rows and every sub-folder under `folderId`, recursively. */
+async function purgeFolderContents(folderId: string): Promise<void> {
+  const [childFolders, childFiles] = await Promise.all([
+    prisma.folder.findMany({ where: { parentId: folderId } }),
+    prisma.file.findMany({ where: { folderId } }),
+  ]);
+
+  for (const file of childFiles) {
+    const versions = await prisma.fileVersion.findMany({ where: { fileId: file.id } });
+    for (const version of versions) {
+      await storage.delete(version.storageKey).catch(() => undefined);
+    }
+    await prisma.file.delete({ where: { id: file.id } });
+    await prisma.user.update({ where: { id: file.ownerId }, data: { storageUsed: { decrement: file.sizeBytes } } });
+  }
+
+  for (const child of childFolders) {
+    await purgeFolderContents(child.id);
+    await prisma.folder.delete({ where: { id: child.id } });
+  }
+}
+
+/** Permanently deletes a trashed folder and everything inside it. Irreversible. */
+export async function purgeFolder(params: { userId: string; folderId: string }): Promise<void> {
+  await requireFolderAccess(params.userId, params.folderId, "MANAGER");
+  const folder = await prisma.folder.findUniqueOrThrow({ where: { id: params.folderId } });
+  if (!folder.trashedAt) {
+    throw new AppError(400, "NOT_TRASHED", "Seul un élément de la corbeille peut être supprimé définitivement.");
+  }
+
+  await purgeFolderContents(folder.id);
+  await prisma.folder.delete({ where: { id: folder.id } });
+  await logActivity({ userId: params.userId, action: "FOLDER_DELETED", metadata: { permanent: true, folderId: folder.id } });
 }
 
 export async function listFolderContents(params: { userId: string; folderId: string | null }) {

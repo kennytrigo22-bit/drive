@@ -122,13 +122,14 @@ besoin actuel (section 12 du cahier des charges ne demande que deux niveaux).
   `vite build` (bundle principal ~390 Ko, visionneuses chargées à la
   demande).
 
-### Limite connue à lever en phase 9
-Les vues dédiées « Récents » et « Favoris » dans la barre latérale ne sont
-pas encore branchées sur des écrans séparés (les favoris existent côté
-backend et dans le modèle de données, mais l'UI ne propose pas encore de
+### Limite connue en phase 8, levée depuis (voir « Finitions UI » en fin de
+### document)
+Les vues dédiées « Récents » et « Favoris » dans la barre latérale n'étaient
+pas encore branchées sur des écrans séparés (les favoris existaient côté
+backend et dans le modèle de données, mais l'UI ne proposait pas encore de
 vue filtrée dédiée) ; idem pour une page « Corbeille » autonome plutôt
 qu'une action ponctuelle. La sélection multiple (Ctrl/Cmd, Maj) et les
-actions groupées ne sont pas encore implémentées.
+actions groupées n'étaient pas encore implémentées.
 
 ## Ce qui est en place (phase 9)
 
@@ -211,9 +212,38 @@ création des comptes cPanel réels, première exécution) reste à faire dès
 que l'accès à l'hébergement est disponible — jusqu'ici l'utilisateur a
 indiqué ne pas encore l'avoir.
 
-## Prochaines étapes (hors des 10 phases du cahier des charges)
+## Finitions UI (vues dédiées et sélection multiple)
 
-Finitions UI restées en limite de la phase 8 : vues « Récents »/« Favoris »/
-« Corbeille » dédiées dans la barre latérale (actuellement les favoris et la
-corbeille existent côté backend/données mais sans écran filtré dédié), et
-sélection multiple (Ctrl/Cmd, Maj) avec actions groupées.
+Les limites notées aux phases 8/9 ci-dessus sont levées :
+
+- **Vues dédiées** « Récents », « Favoris » et « Corbeille » dans la barre
+  latérale, chacune avec son propre écran filtré (au lieu du simple bascule
+  de favori ou de l'action ponctuelle de corbeille d'avant) :
+  - `GET /api/library/favorites` et `GET /api/library/recent` (nouveaux
+    `backend/src/controllers/library.controller.ts` /
+    `backend/src/routes/library.routes.ts`). Les favoris et les entrées
+    récentes (dérivées du journal d'activité — upload, téléchargement,
+    renommage, déplacement, dédoublonnées par fichier) revérifient l'accès
+    effectif de l'utilisateur au moment de l'affichage (et non au moment où
+    le favori/l'activité a été créé), pour ne jamais révéler le nom d'un
+    élément dont l'accès a depuis été révoqué.
+  - La Corbeille dispose désormais d'une suppression définitive pour les
+    dossiers (`purgeFolder`/`purgeFolderContents` dans
+    `backend/src/services/folder.service.ts`, route
+    `DELETE /folders/:folderId/purge`) : lacune comblée, les fichiers avaient
+    déjà cette capacité mais pas les dossiers.
+  - Côté UI, la vue Corbeille est en lecture quasi complète : pas de
+    double-clic pour ouvrir/prévisualiser, pas de partage/favori/
+    téléchargement, menu contextuel réduit à « Restaurer » et « Supprimer
+    définitivement ».
+- **Sélection multiple** : clic simple (remplace la sélection), Ctrl/Cmd-clic
+  (ajoute/retire un élément), Maj-clic (sélectionne la plage visuelle entre
+  l'ancre et l'élément cliqué), avec une barre d'actions groupées contextuelle
+  (télécharger, retirer des favoris, supprimer, ou restaurer/supprimer
+  définitivement dans la Corbeille).
+- Vérifié par `tsc -b`/`tsc --noEmit` (frontend et backend) et `vite build`
+  sans erreur. **Non vérifié dans un navigateur réel** : aucune base
+  MySQL/MariaDB n'est disponible dans cet environnement de développement
+  pour faire tourner l'application complète (authentification OTP incluse)
+  et cliquer sur les nouveaux écrans — à tester manuellement dès qu'une base
+  de données de développement est disponible.
