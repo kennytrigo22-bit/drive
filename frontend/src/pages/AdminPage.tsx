@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ShieldCheck, Ban, UserPlus } from "lucide-react";
 import * as admin from "@/lib/admin";
 import { formatBytes } from "@/lib/format";
+import { useToast } from "@/components/ui/ToastProvider";
+import { usePrompt } from "@/components/ui/PromptProvider";
 
 type Tab = "users" | "storage" | "settings" | "audit";
 
@@ -48,6 +50,8 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
 function UsersTab() {
   const [users, setUsers] = useState<admin.AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const prompt = usePrompt();
 
   async function refresh() {
     setLoading(true);
@@ -60,10 +64,19 @@ function UsersTab() {
   }, []);
 
   async function handleInvite() {
-    const email = window.prompt("Adresse e-mail de l'utilisateur interne à inviter (@equilibregroupe.com)");
+    const email = await prompt({
+      title: "Inviter un utilisateur interne",
+      placeholder: "prenom.nom@equilibregroupe.com",
+      confirmLabel: "Inviter",
+    });
     if (!email) return;
-    await admin.inviteUser(email);
-    refresh();
+    try {
+      await admin.inviteUser(email);
+      toast.success(`Invitation envoyée à ${email}.`);
+      refresh();
+    } catch {
+      toast.error("Impossible d'inviter cet utilisateur.");
+    }
   }
 
   return (

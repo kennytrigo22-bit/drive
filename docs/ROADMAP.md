@@ -11,7 +11,7 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 5 | Partage (permissions, liens, invitations, dossiers protégés) | ✅ Backend fait |
 | 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ✅ Fait |
 | 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ✅ Fait |
-| 8 | Design et finitions (dashboard, animations, responsive) | ⏳ Interface Drive minimale posée, polish à venir |
+| 8 | Design et finitions (dashboard, animations, responsive) | ✅ Fait (polish visuel, dialogues natifs remplacés, dark mode) |
 | 9 | Sécurité et tests | ⏳ À venir |
 | 10 | Déploiement o2switch | ⏳ À venir |
 
@@ -97,9 +97,43 @@ besoin actuel (section 12 du cahier des charges ne demande que deux niveaux).
   avec `index.html` (SPA fallback) — un rewrite Apache/.htaccess ou une route
   catch-all côté Express, selon la configuration finale o2switch.
 
-## Prochaine étape immédiate (phase 8)
+## Ce qui est en place (phase 8)
 
-Design et finitions : identité visuelle complète, interface de partage
-(fenêtre "Partager", gestion des liens, dossiers protégés) côté frontend,
-animations Framer Motion, responsive mobile, états vides/squelettes, favoris/
-récents/corbeille dans l'UI.
+- Mode sombre complet (préférence système ou choix explicite, persistée,
+  sans flash au chargement grâce à un script bloquant dans `index.html`),
+  bascule accessible depuis la barre latérale.
+- Remplacement de tous les dialogues natifs du navigateur (`alert`,
+  `confirm`, `prompt`) par des composants cohérents avec l'identité
+  visuelle : `ToastProvider` (notifications succès/erreur/info),
+  `ConfirmProvider` (confirmation avec variante destructrice pour les
+  suppressions), `PromptProvider` (saisie de texte, utilisé pour
+  créer/renommer et pour l'invitation d'un utilisateur interne depuis
+  l'administration).
+- Menu contextuel (clic droit) générique sur les dossiers et fichiers,
+  état de chargement avec squelettes (`SkeletonGrid`), état vide illustré.
+- Glisser-déposer de fichiers/dossiers avec zone de dépôt visuelle,
+  import de dossier complet (`webkitdirectory`).
+- Animations Framer Motion (apparition en cascade des cartes, tiroir
+  latéral sur mobile, transitions des modales) respectant
+  `prefers-reduced-motion` par défaut du navigateur.
+- Barre latérale responsive : fixe sur desktop, tiroir coulissant sur
+  mobile.
+- Découpage du code (lazy loading) des visionneuses lourdes, confirmé par
+  `vite build` (bundle principal ~390 Ko, visionneuses chargées à la
+  demande).
+
+### Limite connue à lever en phase 9
+Les vues dédiées « Récents » et « Favoris » dans la barre latérale ne sont
+pas encore branchées sur des écrans séparés (les favoris existent côté
+backend et dans le modèle de données, mais l'UI ne propose pas encore de
+vue filtrée dédiée) ; idem pour une page « Corbeille » autonome plutôt
+qu'une action ponctuelle. La sélection multiple (Ctrl/Cmd, Maj) et les
+actions groupées ne sont pas encore implémentées.
+
+## Prochaine étape immédiate (phase 9)
+
+Sécurité et tests : écrire les tests automatisés (backend, vitest déjà
+configuré mais aucun test présent), revue de sécurité ciblée (IDOR,
+traversée de chemin, validation de signature de fichier, CSRF, limitation
+de débit), puis compléter les vues « Récents »/« Favoris »/« Corbeille »
+dédiées et la sélection multiple restées en limite de la phase 8.

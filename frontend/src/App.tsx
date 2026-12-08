@@ -4,6 +4,9 @@ import { LoginPage } from "@/pages/LoginPage";
 import { DrivePage } from "@/pages/DrivePage";
 import { AdminPage } from "@/pages/AdminPage";
 import { PublicSharePage } from "@/pages/PublicSharePage";
+import { ToastProvider } from "@/components/ui/ToastProvider";
+import { ConfirmProvider } from "@/components/ui/ConfirmProvider";
+import { PromptProvider } from "@/components/ui/PromptProvider";
 import type { AuthUser } from "@/types/auth";
 
 type View = "drive" | "admin";
@@ -12,7 +15,7 @@ type View = "drive" | "admin";
 // checked before the authenticated app below ever mounts.
 const publicShareMatch = window.location.pathname.match(/^\/s\/([^/]+)/);
 
-export function App() {
+function AppShell() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [view, setView] = useState<View>("drive");
@@ -44,4 +47,16 @@ export function App() {
   }
 
   return <DrivePage user={user} onLogout={() => setUser(null)} onOpenAdmin={() => setView("admin")} />;
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <PromptProvider>
+          <AppShell />
+        </PromptProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  );
 }
