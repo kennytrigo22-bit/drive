@@ -2,9 +2,11 @@
 
 Plateforme privée de stockage, gestion et partage documentaire d'ÉQUILIBRE Groupe SAS.
 
-> **État du projet** : en construction par phases (voir [docs/ROADMAP.md](docs/ROADMAP.md)).
-> Les fondations (architecture, base de données, authentification OTP) sont posées.
-> La gestion de fichiers, le partage, la prévisualisation et l'administration suivent.
+> **État du projet** : les 10 phases du cahier des charges sont posées (voir
+> [docs/ROADMAP.md](docs/ROADMAP.md)) — architecture, authentification OTP, gestion de
+> fichiers, partage, prévisualisation, administration, design, tests/sécurité et
+> déploiement o2switch. Le déploiement réel reste à exécuter dès l'accès à l'hébergement
+> disponible (voir [docs/DEPLOIEMENT_O2SWITCH.md](docs/DEPLOIEMENT_O2SWITCH.md)).
 
 ## Structure du dépôt
 
@@ -51,8 +53,9 @@ Aucun mot de passe : la connexion se fait par code à usage unique envoyé par e
 - Les adresses externes ne peuvent demander un code qu'après avoir reçu une invitation de
   partage sur cette même adresse.
 
-Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) pour le détail des choix techniques et
-[docs/DEPLOIEMENT_O2SWITCH.md](docs/DEPLOIEMENT_O2SWITCH.md) pour le déploiement en production.
+Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) pour le détail des choix techniques,
+[docs/DEPLOIEMENT_O2SWITCH.md](docs/DEPLOIEMENT_O2SWITCH.md) pour le déploiement en
+production et [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md) pour la sauvegarde/restauration.
 
 ## Licence
 

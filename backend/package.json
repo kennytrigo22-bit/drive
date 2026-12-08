@@ -13,6 +13,7 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "bootstrap:admin": "tsx src/scripts/bootstrapAdmin.ts",
+    "bootstrap:admin:prod": "node dist/scripts/bootstrapAdmin.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

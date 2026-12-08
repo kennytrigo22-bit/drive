@@ -13,7 +13,7 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ✅ Fait |
 | 8 | Design et finitions (dashboard, animations, responsive) | ✅ Fait (polish visuel, dialogues natifs remplacés, dark mode) |
 | 9 | Sécurité et tests | ✅ Fait (84 tests automatisés, revue de sécurité, 2 corrections) |
-| 10 | Déploiement o2switch | ⏳ À venir |
+| 10 | Déploiement o2switch | ✅ Guides et configuration prêts — exécution réelle en attente d'accès à l'hébergement |
 
 ## Détail de ce qui est déjà en place (phases 1-3)
 
@@ -174,10 +174,46 @@ actions groupées ne sont pas encore implémentées.
 - Un test manuel de pénétration complet (fuzzing, scan automatisé) reste à
   faire en conditions réelles avant la mise en production.
 
-## Prochaine étape immédiate (phase 10)
+## Ce qui est en place (phase 10)
 
-Déploiement o2switch : configuration cPanel/Phusion Passenger, HTTPS,
-MySQL et SMTP sur l'hébergement réel, mise en place du rewrite SPA pour
-`/s/:token`, procédure de sauvegarde. Les finitions UI restées en limite
-de la phase 8 (vues « Récents »/« Favoris »/« Corbeille » dédiées,
-sélection multiple) peuvent être traitées en parallèle ou juste après.
+- **Modèle de déploiement mono-processus** : le backend Express sert désormais
+  aussi les fichiers statiques du frontend buildé et répond avec `index.html`
+  pour toute route côté client (dont `/s/:token`, la page de partage public),
+  via la nouvelle variable `FRONTEND_DIST_PATH` (`backend/src/app.ts`,
+  `backend/src/config/env.ts`). Résout la limite notée en phase 8/1 sans
+  dépendre d'un rewrite Apache/.htaccess, conformément à la contrainte
+  « pas d'accès root » de l'hébergement mutualisé. Vérifié par un test de
+  démarrage réel (`node dist/server.js` avec `FRONTEND_DIST_PATH` pointant
+  vers `frontend/dist`) : `/` et `/s/:token` répondent 200 avec le HTML de
+  l'application, `/api/...` inconnu reste un 404 JSON, les fichiers statiques
+  sont servis correctement.
+- **[docs/DEPLOIEMENT_O2SWITCH.md](DEPLOIEMENT_O2SWITCH.md)** : guide complet
+  pas à pas — création de la base MySQL/MariaDB, compte SMTP, emplacement du
+  stockage privé hors `public_html`, configuration de l'application dans
+  « Setup Node.js App » (cPanel/Phusion Passenger), variables d'environnement
+  de production, installation/build/migrations, activation HTTPS (AutoSSL),
+  vérifications post-déploiement et tableau de dépannage courant.
+- **[docs/SAUVEGARDE.md](SAUVEGARDE.md)** : procédure de sauvegarde (base +
+  stockage de fichiers, qui doivent être sauvegardés ensemble et restaurés au
+  même horodatage), script d'exemple `mysqldump`/`tar` planifiable en Cron
+  cPanel, et procédure de restauration.
+- Script d'amorçage administrateur rendu utilisable en production sans `tsx`
+  (`npm run bootstrap:admin:prod` → `node dist/scripts/bootstrapAdmin.js`,
+  compilé par le build standard).
+
+### Limite connue, à lever dès l'accès à l'hébergement
+Aucune migration Prisma n'a encore été générée (`backend/prisma/migrations/`
+est vide), faute d'accès à une base de données réelle pendant le
+développement. La première mise en production doit commencer par
+`npx prisma migrate dev --name init` contre la base o2switch réelle ; c'est
+documenté dans le guide de déploiement. Le déploiement effectif (DNS,
+création des comptes cPanel réels, première exécution) reste à faire dès
+que l'accès à l'hébergement est disponible — jusqu'ici l'utilisateur a
+indiqué ne pas encore l'avoir.
+
+## Prochaines étapes (hors des 10 phases du cahier des charges)
+
+Finitions UI restées en limite de la phase 8 : vues « Récents »/« Favoris »/
+« Corbeille » dédiées dans la barre latérale (actuellement les favoris et la
+corbeille existent côté backend/données mais sans écran filtré dédié), et
+sélection multiple (Ctrl/Cmd, Maj) avec actions groupées.

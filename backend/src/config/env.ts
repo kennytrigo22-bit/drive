@@ -39,6 +39,11 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(10),
 
   BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),
+
+  // When set, Express serves the frontend's built static files (and falls back to
+  // index.html for client-side routes) itself — the single-Node-process model o2switch's
+  // "Setup Node.js App" expects. Left unset in local dev, where Vite serves the frontend.
+  FRONTEND_DIST_PATH: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

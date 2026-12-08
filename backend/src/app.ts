@@ -6,6 +6,7 @@
   return this.toString();
 };
 
+import path from "path";
 import express from "express";
 import cookieParser from "cookie-parser";
 import compression from "compression";
@@ -13,6 +14,7 @@ import { securityHeaders, corsMiddleware, globalRateLimiter } from "@/middleware
 import { attachSession } from "@/middlewares/auth";
 import { errorHandler, notFoundHandler } from "@/middlewares/errorHandler";
 import { apiRouter } from "@/routes";
+import { env } from "@/config/env";
 
 export function createApp() {
   const app = express();
@@ -30,6 +32,21 @@ export function createApp() {
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api", apiRouter);
+
+  // Single-process deployment (o2switch): Express also serves the frontend's build
+  // and falls back to index.html for any client-side route (e.g. "/s/:token", the
+  // public share page) that isn't a real static asset — never for an /api path,
+  // which must keep producing a JSON 404 below instead.
+  if (env.FRONTEND_DIST_PATH) {
+    // `res.sendFile` requires an absolute path (or an explicit `root`) — resolve once
+    // so a relative FRONTEND_DIST_PATH in `.env` doesn't throw at request time.
+    const frontendDistPath = path.resolve(env.FRONTEND_DIST_PATH);
+    app.use(express.static(frontendDistPath, { index: false }));
+    app.get("*", (req, res, next) => {
+      if (req.path.startsWith("/api")) return next();
+      res.sendFile(path.join(frontendDistPath, "index.html"));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
