@@ -6,7 +6,7 @@ processus permanent en dehors de ce que Passenger démarre lui-même.
 
 ## Modèle retenu : un seul processus Node
 
-ÉQUILIBRE DRIVE tourne comme **une seule application Node** sur o2switch : le backend
+EQUILIBRE DRIVE tourne comme **une seule application Node** sur o2switch : le backend
 Express sert à la fois l'API (`/api/*`) et les fichiers statiques du frontend buildé
 (tout le reste, avec un retour sur `index.html` pour les routes côté client comme
 `/s/:token`, la page de partage public). Ce choix évite de dépendre d'un `.htaccess` ou
@@ -43,7 +43,7 @@ Visiteur ──▶ Apache (TLS, domaine) ──▶ Passenger ──▶ Node (bac
    SMTP_SECURE=true
    SMTP_USER=drive@equilibregroupe.com
    SMTP_PASSWORD=<mot de passe de la boîte>
-   SMTP_FROM_NAME=ÉQUILIBRE DRIVE
+   SMTP_FROM_NAME=EQUILIBRE DRIVE
    SMTP_FROM_EMAIL=drive@equilibregroupe.com
    ```
 3. Vérifier dans cPanel → **Suivi du courrier** que les e-mails sortants ne sont pas

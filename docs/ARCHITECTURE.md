@@ -1,4 +1,4 @@
-# Architecture technique — ÉQUILIBRE DRIVE
+# Architecture technique — EQUILIBRE DRIVE
 
 ## Contraintes d'hébergement (o2switch, mutualisé)
 

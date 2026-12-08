@@ -1,6 +1,6 @@
 # Sauvegarde et restauration
 
-ÉQUILIBRE DRIVE a deux types de données qui doivent être sauvegardées **ensemble** et de
+EQUILIBRE DRIVE a deux types de données qui doivent être sauvegardées **ensemble** et de
 façon cohérente : la base de données (métadonnées — utilisateurs, dossiers, fichiers,
 permissions, partages...) et le stockage de fichiers sur disque (le contenu binaire réel).
 Sauvegarder l'un sans l'autre laisse l'application dans un état incohérent après

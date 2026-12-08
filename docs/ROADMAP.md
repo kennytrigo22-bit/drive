@@ -1,4 +1,4 @@
-# Feuille de route — ÉQUILIBRE DRIVE
+# Feuille de route — EQUILIBRE DRIVE
 
 Développement par phases, chacune réellement fonctionnelle avant de passer à la suivante.
 
@@ -29,7 +29,7 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 - Script d'installation sécurisé (`npm run bootstrap:admin`) pour créer le premier
   administrateur sans identifiant codé en dur.
 - Page de connexion React fonctionnelle (saisie e-mail → code OTP → session) avec le début de
-  l'identité visuelle ÉQUILIBRE DRIVE.
+  l'identité visuelle EQUILIBRE DRIVE.
 - En-têtes de sécurité (Helmet/CSP), CORS restreint, rate limiting global et dédié aux routes
   d'authentification, compression HTTP.
 

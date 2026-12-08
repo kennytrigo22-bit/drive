@@ -2,7 +2,7 @@
   "name": "equilibre-drive-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Backend API pour ÉQUILIBRE DRIVE",
+  "description": "Backend API pour EQUILIBRE DRIVE",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",

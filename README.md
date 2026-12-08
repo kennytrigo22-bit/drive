@@ -1,6 +1,6 @@
-# ÉQUILIBRE DRIVE
+# EQUILIBRE DRIVE
 
-Plateforme privée de stockage, gestion et partage documentaire d'ÉQUILIBRE Groupe SAS.
+Plateforme privée de stockage, gestion et partage documentaire d'EQUILIBRE Groupe SAS.
 
 > **État du projet** : les 10 phases du cahier des charges sont posées (voir
 > [docs/ROADMAP.md](docs/ROADMAP.md)) — architecture, authentification OTP, gestion de
@@ -13,7 +13,7 @@ Plateforme privée de stockage, gestion et partage documentaire d'ÉQUILIBRE Gro
 ```
 backend/     API Node.js/Express/TypeScript + Prisma (MySQL/MariaDB)
 frontend/    Application React/TypeScript/Vite/Tailwind
-assets/      Logos et éléments graphiques ÉQUILIBRE
+assets/      Logos et éléments graphiques EQUILIBRE
 docs/        Documentation technique, architecture, déploiement
 ```
 
@@ -59,4 +59,4 @@ production et [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md) pour la sauvegarde/restau
 
 ## Licence
 
-Propriété exclusive d'ÉQUILIBRE Groupe SAS — usage interne uniquement.
+Propriété exclusive d'EQUILIBRE Groupe SAS — usage interne uniquement.

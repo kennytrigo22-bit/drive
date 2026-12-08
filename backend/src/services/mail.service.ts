@@ -38,14 +38,14 @@ function emailShell(title: string, bodyHtml: string): string {
       <tr><td align="center">
         <table width="480" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5E5E2;">
           <tr><td style="background:${BRAND_GREEN};padding:24px 32px;">
-            <span style="color:#FFFFFF;font-size:18px;font-weight:600;letter-spacing:0.3px;">ÉQUILIBRE DRIVE</span>
+            <span style="color:#FFFFFF;font-size:18px;font-weight:600;letter-spacing:0.3px;">EQUILIBRE DRIVE</span>
           </td></tr>
           <tr><td style="padding:32px;color:${BRAND_ANTHRACITE};font-size:15px;line-height:1.6;">
             <h1 style="font-size:20px;margin:0 0 16px;color:${BRAND_ANTHRACITE};">${title}</h1>
             ${bodyHtml}
           </td></tr>
           <tr><td style="padding:16px 32px;background:#FAFAF9;border-top:1px solid #E5E5E2;">
-            <span style="color:#8A8D90;font-size:12px;">ÉQUILIBRE Groupe SAS — Ne pas répondre à cet e-mail.</span>
+            <span style="color:#8A8D90;font-size:12px;">EQUILIBRE Groupe SAS — Ne pas répondre à cet e-mail.</span>
           </td></tr>
         </table>
       </td></tr>
@@ -87,7 +87,7 @@ export async function sendOtpEmail(to: string, code: string, ttlMinutes: number)
      <p>Ce code expire dans ${ttlMinutes} minutes et ne peut être utilisé qu'une seule fois.</p>
      <p style="color:#8A8D90;font-size:13px;">Si vous n'avez pas demandé ce code, ignorez cet e-mail.</p>`
   );
-  await send({ to, subject: "Votre code de connexion ÉQUILIBRE DRIVE", html });
+  await send({ to, subject: "Votre code de connexion EQUILIBRE DRIVE", html });
 }
 
 export async function sendShareNotificationEmail(params: {
@@ -123,5 +123,5 @@ export async function sendShareNotificationEmail(params: {
 
 export async function sendSecurityAlertEmail(to: string, message: string): Promise<void> {
   const html = emailShell("Alerte de sécurité", `<p>${escapeHtml(message)}</p>`);
-  await send({ to, subject: "Alerte de sécurité — ÉQUILIBRE DRIVE", html });
+  await send({ to, subject: "Alerte de sécurité — EQUILIBRE DRIVE", html });
 }

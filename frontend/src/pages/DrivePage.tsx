@@ -459,7 +459,7 @@ export function DrivePage({
         <button onClick={() => setMobileNavOpen(true)} className="text-ink-muted">
           <Menu size={20} />
         </button>
-        <span className="font-semibold text-sm text-ink dark:text-ink-inverted">ÉQUILIBRE DRIVE</span>
+        <span className="font-semibold text-sm text-ink dark:text-ink-inverted">EQUILIBRE DRIVE</span>
       </div>
 
       <Sidebar
@@ -689,7 +689,7 @@ function Sidebar({
       <div className="flex items-center justify-between mb-6 px-2">
         <div className="flex items-center gap-2">
           <img src="/favicon.png" className="w-7 h-7 rounded-lg" alt="" />
-          <span className="font-semibold text-ink dark:text-ink-inverted text-sm">ÉQUILIBRE DRIVE</span>
+          <span className="font-semibold text-ink dark:text-ink-inverted text-sm">EQUILIBRE DRIVE</span>
         </div>
         <button onClick={onCloseMobile} className="md:hidden text-ink-muted">
           <X size={18} />

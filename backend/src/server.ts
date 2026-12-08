@@ -8,5 +8,5 @@ fs.mkdirSync(env.STORAGE_TMP, { recursive: true });
 const app = createApp();
 
 app.listen(env.PORT, () => {
-  console.log(`ÉQUILIBRE DRIVE backend listening on port ${env.PORT} (${env.NODE_ENV})`);
+  console.log(`EQUILIBRE DRIVE backend listening on port ${env.PORT} (${env.NODE_ENV})`);
 });

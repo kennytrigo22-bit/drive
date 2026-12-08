@@ -55,7 +55,7 @@ export function PublicSharePage({ token }: { token: string }) {
       <div className="w-full max-w-lg">
         <div className="flex items-center gap-2 mb-6 justify-center">
           <img src="/favicon.png" className="w-8 h-8 rounded-lg" alt="" />
-          <span className="font-semibold text-ink dark:text-ink-inverted">ÉQUILIBRE DRIVE</span>
+          <span className="font-semibold text-ink dark:text-ink-inverted">EQUILIBRE DRIVE</span>
         </div>
 
         <div className="bg-white dark:bg-surface-dark-elevated border border-border-light dark:border-border-dark rounded-2xl p-6 shadow-sm">

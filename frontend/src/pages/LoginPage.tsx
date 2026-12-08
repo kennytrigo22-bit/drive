@@ -52,9 +52,9 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: AuthUse
         className="w-full max-w-sm bg-white dark:bg-surface-dark-elevated border border-border-light dark:border-border-dark rounded-2xl p-8 shadow-sm"
       >
         <div className="mb-8 text-center">
-          <img src="/favicon.png" alt="ÉQUILIBRE DRIVE" className="w-12 h-12 mx-auto mb-4 rounded-xl" />
-          <h1 className="text-xl font-semibold text-ink dark:text-ink-inverted">ÉQUILIBRE DRIVE</h1>
-          <p className="text-sm text-ink-muted mt-1">Espace documentaire privé d'ÉQUILIBRE Groupe</p>
+          <img src="/favicon.png" alt="EQUILIBRE DRIVE" className="w-12 h-12 mx-auto mb-4 rounded-xl" />
+          <h1 className="text-xl font-semibold text-ink dark:text-ink-inverted">EQUILIBRE DRIVE</h1>
+          <p className="text-sm text-ink-muted mt-1">Espace documentaire privé d'EQUILIBRE Groupe</p>
         </div>
 
         <AnimatePresence mode="wait">

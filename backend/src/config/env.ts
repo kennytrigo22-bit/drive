@@ -25,7 +25,7 @@ const envSchema = z.object({
   SMTP_SECURE: z.coerce.boolean().default(true),
   SMTP_USER: z.string().min(1),
   SMTP_PASSWORD: z.string().min(1),
-  SMTP_FROM_NAME: z.string().default("ÉQUILIBRE DRIVE"),
+  SMTP_FROM_NAME: z.string().default("EQUILIBRE DRIVE"),
   SMTP_FROM_EMAIL: z.string().email(),
 
   STORAGE_ROOT: z.string().min(1),
