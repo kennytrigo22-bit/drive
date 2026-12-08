@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { LoginPage } from "@/pages/LoginPage";
+import { DrivePage } from "@/pages/DrivePage";
 import type { AuthUser } from "@/types/auth";
 
 export function App() {
@@ -21,12 +22,5 @@ export function App() {
     return <LoginPage onAuthenticated={setUser} />;
   }
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-surface dark:bg-surface-dark">
-      <div className="text-center">
-        <p className="text-ink dark:text-ink-inverted">Bonjour {user.displayName}</p>
-        <p className="text-sm text-ink-muted mt-1">Le tableau de bord ÉQUILIBRE DRIVE arrive dans la prochaine phase.</p>
-      </div>
-    </div>
-  );
+  return <DrivePage user={user} onLogout={() => setUser(null)} />;
 }
