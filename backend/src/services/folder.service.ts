@@ -1,5 +1,5 @@
 import { prisma } from "@/config/prisma";
-import { requireFolderAccess, getEffectiveFolderAccess } from "@/services/permission.service";
+import { requireFolderAccess } from "@/services/permission.service";
 import { logActivity } from "@/services/activityLog.service";
 import { AppError } from "@/middlewares/errorHandler";
 import type { Folder } from "@prisma/client";
@@ -107,30 +107,26 @@ export async function listFolderContents(params: { userId: string; folderId: str
     await requireFolderAccess(params.userId, params.folderId, "VIEWER");
   }
 
+  // At the root ("Mon Drive"), scope strictly to items the user owns — this is a
+  // private root per user, never a shared global listing. Shared items surface
+  // separately under "Partagés avec moi" (see sharing.service.listSharedWithMe),
+  // never interleaved here. Below the root, `requireFolderAccess` above already
+  // proved the caller may see this folder, and children inherit that same
+  // visibility regardless of which collaborator happens to own them.
+  const ownerScope = params.folderId === null ? { ownerId: params.userId } : {};
+
   const [folders, files] = await Promise.all([
     prisma.folder.findMany({
-      where: { parentId: params.folderId, trashedAt: null },
+      where: { parentId: params.folderId, trashedAt: null, ...ownerScope },
       orderBy: { name: "asc" },
     }),
     prisma.file.findMany({
-      where: { folderId: params.folderId, trashedAt: null },
+      where: { folderId: params.folderId, trashedAt: null, ...ownerScope },
       orderBy: { name: "asc" },
     }),
   ]);
 
-  // Folders not owned by the requester are only visible if an explicit/inherited
-  // grant exists for them — filter defensively in case of future query changes.
-  const visibleFolders = [];
-  for (const folder of folders) {
-    if (folder.ownerId === params.userId) {
-      visibleFolders.push(folder);
-      continue;
-    }
-    const access = await getEffectiveFolderAccess(params.userId, folder.id);
-    if (access) visibleFolders.push(folder);
-  }
-
-  return { folders: visibleFolders, files };
+  return { folders, files };
 }
 
 export async function getBreadcrumb(folderId: string): Promise<Folder[]> {
