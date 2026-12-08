@@ -1,0 +1,466 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum UserType {
+  INTERNAL
+  EXTERNAL
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  PENDING
+}
+
+enum AccessLevel {
+  VIEWER
+  EDITOR
+  MANAGER
+}
+
+enum SubjectType {
+  USER
+  SHARE_LINK
+}
+
+enum ShareRecipientStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum ActivityAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILURE
+  LOGOUT
+  OTP_REQUESTED
+  OTP_VERIFIED
+  OTP_FAILED
+  FOLDER_CREATED
+  FOLDER_RENAMED
+  FOLDER_MOVED
+  FOLDER_DELETED
+  FOLDER_RESTORED
+  FILE_UPLOADED
+  FILE_RENAMED
+  FILE_MOVED
+  FILE_DELETED
+  FILE_RESTORED
+  FILE_DOWNLOADED
+  FILE_PREVIEWED
+  FILE_VERSION_RESTORED
+  SHARE_CREATED
+  SHARE_UPDATED
+  SHARE_REVOKED
+  SHARE_LINK_CREATED
+  SHARE_LINK_REVOKED
+  SHARE_LINK_ACCESSED
+  FOLDER_PASSWORD_SET
+  FOLDER_PASSWORD_REMOVED
+  FOLDER_PASSWORD_FAILED
+  USER_CREATED
+  USER_DISABLED
+  USER_ENABLED
+  USER_ROLE_CHANGED
+  SESSION_REVOKED
+  SETTINGS_CHANGED
+}
+
+enum NotificationType {
+  NEW_SHARE
+  NEW_FOLDER_SHARE
+  NEW_FILE_IN_SHARED_FOLDER
+  COLLABORATION_INVITE
+  PROTECTED_FOLDER_ACCESS
+  LINK_EXPIRING_SOON
+  SHARE_REVOKED
+  OTP_CODE
+  SECURITY_ALERT
+}
+
+// ---------------------------------------------------------------------------
+// USERS, SESSIONS, OTP
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  displayName   String
+  type          UserType
+  status        UserStatus @default(ACTIVE)
+  isAdmin       Boolean    @default(false)
+  avatarUrl     String?
+  storageQuota  BigInt?    // bytes; null = unlimited
+  storageUsed   BigInt     @default(0)
+  lastLoginAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  sessions          UserSession[]
+  otpCodes          OtpCode[]
+  roles             UserRole[]
+  ownedFolders      Folder[]            @relation("FolderOwner")
+  ownedFiles        File[]              @relation("FileOwner")
+  folderPermissions FolderPermission[]  @relation("FolderPermissionSubject")
+  filePermissions   FilePermission[]    @relation("FilePermissionSubject")
+  sharesCreated     Share[]             @relation("ShareCreatedBy")
+  shareRecipients   ShareRecipient[]    @relation("ShareRecipientUser")
+  shareLinksCreated ShareLink[]         @relation("ShareLinkCreatedBy")
+  favorites         Favorite[]
+  notifications     Notification[]
+  activityLogs      ActivityLog[]
+  uploadSessions    UploadSession[]
+  fileVersions      FileVersion[]       @relation("FileVersionCreatedBy")
+
+  @@index([type, status])
+}
+
+model UserSession {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String   @unique
+  csrfSecret    String
+  userAgent     String?
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model OtpCode {
+  id          String    @id @default(uuid())
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email       String
+  codeHash    String
+  purpose     String    // "login" | "external_access"
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  consumedAt  DateTime?
+  expiresAt   DateTime
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// ROLES & PERMISSIONS (RBAC for admin-level roles; distinct from per-item ACL)
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique // "ADMIN", "MEMBER"
+  description String?
+
+  userRoles   UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    String @id @default(uuid())
+  key   String @unique // "users.manage", "settings.manage", "audit.read", ...
+  label String
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+// ---------------------------------------------------------------------------
+// FOLDERS & FILES
+// ---------------------------------------------------------------------------
+
+model Folder {
+  id           String    @id @default(uuid())
+  name         String
+  parentId     String?
+  parent       Folder?   @relation("FolderChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children     Folder[]  @relation("FolderChildren")
+  ownerId      String
+  owner        User      @relation("FolderOwner", fields: [ownerId], references: [id])
+  path         String    // materialized path of ancestor ids, e.g. "/id1/id2" for fast lookups
+  isFavorite   Boolean   @default(false)
+  trashedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  files             File[]
+  protection        ProtectedFolder?
+  folderPermissions FolderPermission[]
+  shares            Share[]             @relation("ShareFolder")
+  favoritedBy       Favorite[]
+  activityLogs      ActivityLog[]       @relation("ActivityFolder")
+
+  @@index([parentId])
+  @@index([ownerId])
+  @@index([trashedAt])
+  @@unique([parentId, name, ownerId], map: "uniq_folder_name_in_parent")
+}
+
+model File {
+  id             String    @id @default(uuid())
+  name           String
+  folderId       String?
+  folder         Folder?   @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          User      @relation("FileOwner", fields: [ownerId], references: [id])
+  mimeType       String
+  extension      String
+  sizeBytes      BigInt
+  storageKey     String    @unique // internal random name on disk, never the original filename
+  checksum       String?   // sha256 of latest version content
+  currentVersion Int       @default(1)
+  isFavorite     Boolean   @default(false)
+  trashedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  versions        FileVersion[]
+  filePermissions FilePermission[]
+  shares          Share[]          @relation("ShareFile")
+  favoritedBy     Favorite[]
+  activityLogs    ActivityLog[]    @relation("ActivityFile")
+
+  @@index([folderId])
+  @@index([ownerId])
+  @@index([trashedAt])
+  @@unique([folderId, name, ownerId], map: "uniq_file_name_in_folder")
+}
+
+model FileVersion {
+  id          String   @id @default(uuid())
+  fileId      String
+  file        File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  versionNo   Int
+  storageKey  String   @unique
+  sizeBytes   BigInt
+  checksum    String?
+  createdById String
+  createdBy   User     @relation("FileVersionCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@unique([fileId, versionNo])
+}
+
+// ---------------------------------------------------------------------------
+// PERMISSIONS (per-item ACL) — subjectType/subjectId lets a grant target
+// either a User or a ShareLink's anonymous-access scope uniformly.
+// ---------------------------------------------------------------------------
+
+model FolderPermission {
+  id           String      @id @default(uuid())
+  folderId     String
+  folder       Folder      @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  subjectType  SubjectType
+  subjectId    String      // User.id — stored even though the relation below is optional
+  user         User?       @relation("FolderPermissionSubject", fields: [subjectId], references: [id], map: "fk_folderperm_user")
+  accessLevel  AccessLevel
+  inherited    Boolean     @default(true) // whether children inherit this grant by default
+  grantedById  String
+  createdAt    DateTime    @default(now())
+
+  @@unique([folderId, subjectType, subjectId])
+  @@index([subjectId])
+}
+
+model FilePermission {
+  id           String      @id @default(uuid())
+  fileId       String
+  file         File        @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  subjectType  SubjectType
+  subjectId    String
+  user         User?       @relation("FilePermissionSubject", fields: [subjectId], references: [id], map: "fk_fileperm_user")
+  accessLevel  AccessLevel
+  grantedById  String
+  createdAt    DateTime    @default(now())
+
+  @@unique([fileId, subjectType, subjectId])
+  @@index([subjectId])
+}
+
+// ---------------------------------------------------------------------------
+// SHARING
+// ---------------------------------------------------------------------------
+
+model Share {
+  id          String   @id @default(uuid())
+  folderId    String?
+  folder      Folder?  @relation("ShareFolder", fields: [folderId], references: [id], onDelete: Cascade)
+  fileId      String?
+  file        File?    @relation("ShareFile", fields: [fileId], references: [id], onDelete: Cascade)
+  accessLevel AccessLevel
+  message     String?
+  createdById String
+  createdBy   User     @relation("ShareCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  recipients ShareRecipient[]
+
+  @@index([folderId])
+  @@index([fileId])
+}
+
+model ShareRecipient {
+  id        String                @id @default(uuid())
+  shareId   String
+  share     Share                 @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  email     String
+  userId    String?
+  user      User?                 @relation("ShareRecipientUser", fields: [userId], references: [id])
+  status    ShareRecipientStatus  @default(PENDING)
+  notifiedAt DateTime?
+  acceptedAt DateTime?
+  createdAt DateTime              @default(now())
+
+  @@unique([shareId, email])
+  @@index([email])
+}
+
+model ShareLink {
+  id             String    @id @default(uuid())
+  folderId       String?
+  fileId         String?
+  tokenHash      String    @unique // sha256 of the random token; the raw token is never stored
+  accessLevel    AccessLevel
+  allowDownload  Boolean   @default(true)
+  passwordHash   String?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdById    String
+  createdBy      User      @relation("ShareLinkCreatedBy", fields: [createdById], references: [id])
+  lastAccessedAt DateTime?
+  accessCount    Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  @@index([folderId])
+  @@index([fileId])
+  @@index([expiresAt])
+}
+
+model ProtectedFolder {
+  id              String   @id @default(uuid())
+  folderId        String   @unique
+  folder          Folder   @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  passwordHash    String
+  failedAttempts  Int      @default(0)
+  lockedUntil     DateTime?
+  setById         String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// FAVORITES, NOTIFICATIONS, ACTIVITY LOG
+// ---------------------------------------------------------------------------
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  fileId    String?
+  file      File?    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, folderId])
+  @@unique([userId, fileId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  emailSentAt DateTime?
+  emailError  String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+}
+
+model ActivityLog {
+  id         String         @id @default(uuid())
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id])
+  action     ActivityAction
+  folderId   String?
+  folder     Folder?        @relation("ActivityFolder", fields: [folderId], references: [id])
+  fileId     String?
+  file       File?          @relation("ActivityFile", fields: [fileId], references: [id])
+  targetType String?        // free-form extra context, e.g. "ShareLink", "User"
+  targetId   String?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime       @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// UPLOADS & SYSTEM SETTINGS
+// ---------------------------------------------------------------------------
+
+model UploadSession {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folderId      String?
+  fileName      String
+  totalSize     BigInt
+  receivedBytes BigInt    @default(0)
+  tempStorageKey String
+  status        String    @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | FAILED | CANCELLED
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  completedAt   DateTime?
+
+  @@index([userId, status])
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
