@@ -12,7 +12,7 @@ Développement par phases, chacune réellement fonctionnelle avant de passer à 
 | 6 | Prévisualisation (PDF, Word, Excel, PowerPoint, médias) | ✅ Fait |
 | 7 | Administration (utilisateurs, stockage, journalisation, paramètres) | ✅ Fait |
 | 8 | Design et finitions (dashboard, animations, responsive) | ✅ Fait (polish visuel, dialogues natifs remplacés, dark mode) |
-| 9 | Sécurité et tests | ⏳ À venir |
+| 9 | Sécurité et tests | ✅ Fait (84 tests automatisés, revue de sécurité, 2 corrections) |
 | 10 | Déploiement o2switch | ⏳ À venir |
 
 ## Détail de ce qui est déjà en place (phases 1-3)
@@ -130,10 +130,54 @@ vue filtrée dédiée) ; idem pour une page « Corbeille » autonome plutôt
 qu'une action ponctuelle. La sélection multiple (Ctrl/Cmd, Maj) et les
 actions groupées ne sont pas encore implémentées.
 
-## Prochaine étape immédiate (phase 9)
+## Ce qui est en place (phase 9)
 
-Sécurité et tests : écrire les tests automatisés (backend, vitest déjà
-configuré mais aucun test présent), revue de sécurité ciblée (IDOR,
-traversée de chemin, validation de signature de fichier, CSRF, limitation
-de débit), puis compléter les vues « Récents »/« Favoris »/« Corbeille »
-dédiées et la sélection multiple restées en limite de la phase 8.
+- 84 tests automatisés backend (`cd backend && npm test`), couvrant :
+  primitives cryptographiques (jetons, hachage Argon2id/SHA-256, comparaison
+  à temps constant), jetons signés HMAC (déverrouillage de dossier, accès
+  aux liens publics — y compris expiration et falsification de signature),
+  validation de fichier (extensions bloquées/autorisées, signature binaire
+  réelle vs extension déclarée, conteneurs ZIP des formats Office),
+  résolution des permissions effectives (héritage contrôlé, priorité du
+  propriétaire et d'un grant direct, non-propagation d'un grant non
+  héritable), verrouillage des dossiers protégés après 5 tentatives, cache
+  des paramètres système (TTL, invalidation), éligibilité au domaine
+  interne, et échappement HTML des e-mails de notification.
+- Revue de sécurité ciblée du backend : IDOR sur les routes fichiers/
+  dossiers/administration (tous vérifiés via `requireFolderAccess`/
+  `requireFileAccess`/`requireAdmin`), traversée de chemin dans le stockage
+  (clés aléatoires + double vérification de chemin résolu), CSRF
+  (double-submit cookie sur toutes les routes mutantes), limitation de
+  débit (OTP, déverrouillage de lien public), en-têtes de sécurité
+  (CSP/Helmet) couvrant aussi les réponses de fichiers servis en ligne.
+- Deux failles corrigées à l'issue de la revue :
+  1. **Injection HTML dans les e-mails de partage** — le nom de
+     fichier/dossier, le nom affiché de l'expéditeur et le message libre
+     d'un partage étaient insérés tels quels dans le corps HTML de l'e-mail
+     de notification (`backend/src/services/mail.service.ts`). Un nom de
+     fichier comme `<img src=x onerror=...>` pouvait injecter du contenu
+     (lien de phishing, pixel de suivi) dans un e-mail par ailleurs
+     légitime. Corrigé par l'échappement systématique de ces valeurs.
+  2. **Paramètre admin non restreint** — `PUT /api/admin/settings`
+     acceptait n'importe quelle chaîne comme clé de paramètre système
+     (`backend/src/controllers/admin.controller.ts`), sans la limiter aux
+     clés réellement utilisées par l'application. Corrigé en validant la
+     clé contre la liste connue (`SETTING_KEYS`).
+
+### Limites connues, non bloquantes
+- Les tests couvrent la logique pure (permissions, crypto, tokens,
+  validation) avec Prisma simulé ; aucun test d'intégration bout-en-bout
+  contre une vraie base MySQL/MariaDB n'a été écrit (nécessiterait un
+  environnement de base de données dédié aux tests).
+- Le frontend n'a pas encore de suite de tests automatisés (non demandé au
+  cahier des charges pour cette phase, qui ciblait le backend).
+- Un test manuel de pénétration complet (fuzzing, scan automatisé) reste à
+  faire en conditions réelles avant la mise en production.
+
+## Prochaine étape immédiate (phase 10)
+
+Déploiement o2switch : configuration cPanel/Phusion Passenger, HTTPS,
+MySQL et SMTP sur l'hébergement réel, mise en place du rewrite SPA pour
+`/s/:token`, procédure de sauvegarde. Les finitions UI restées en limite
+de la phase 8 (vues « Récents »/« Favoris »/« Corbeille » dédiées,
+sélection multiple) peuvent être traitées en parallèle ou juste après.

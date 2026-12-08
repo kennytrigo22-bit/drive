@@ -16,6 +16,20 @@ const BRAND_GREEN = "#0B5D3B";
 const BRAND_GREEN_ACCENT = "#1FA862";
 const BRAND_ANTHRACITE = "#1C1F22";
 
+/**
+ * Escapes values that end up inside an e-mail's HTML body (file/folder names, display
+ * names, a sharer's free-text message) so a crafted name like `<img src=x onerror=...>`
+ * can never inject markup, links or tracking pixels into an otherwise trusted notification.
+ */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function emailShell(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -85,12 +99,16 @@ export async function sendShareNotificationEmail(params: {
   message?: string;
   notificationId?: string;
 }): Promise<void> {
+  const safeSharedByName = escapeHtml(params.sharedByName);
+  const safeItemName = escapeHtml(params.itemName);
+  const safeMessage = params.message ? escapeHtml(params.message) : undefined;
+
   const html = emailShell(
     "Un document a été partagé avec vous",
-    `<p><strong>${params.sharedByName}</strong> vous a donné accès à :</p>
-     <p style="font-size:17px;font-weight:600;margin:12px 0;">${params.itemName}</p>
-     <p>Niveau d'accès : <strong>${params.accessLevel}</strong></p>
-     ${params.message ? `<p style="background:#FAFAF9;padding:12px;border-radius:8px;">${params.message}</p>` : ""}
+    `<p><strong>${safeSharedByName}</strong> vous a donné accès à :</p>
+     <p style="font-size:17px;font-weight:600;margin:12px 0;">${safeItemName}</p>
+     <p>Niveau d'accès : <strong>${escapeHtml(params.accessLevel)}</strong></p>
+     ${safeMessage ? `<p style="background:#FAFAF9;padding:12px;border-radius:8px;">${safeMessage}</p>` : ""}
      <p style="margin-top:24px;">
        <a href="${params.link}" style="background:${BRAND_GREEN_ACCENT};color:#FFFFFF;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;">Accéder au document</a>
      </p>`
@@ -104,6 +122,6 @@ export async function sendShareNotificationEmail(params: {
 }
 
 export async function sendSecurityAlertEmail(to: string, message: string): Promise<void> {
-  const html = emailShell("Alerte de sécurité", `<p>${message}</p>`);
+  const html = emailShell("Alerte de sécurité", `<p>${escapeHtml(message)}</p>`);
   await send({ to, subject: "Alerte de sécurité — ÉQUILIBRE DRIVE", html });
 }

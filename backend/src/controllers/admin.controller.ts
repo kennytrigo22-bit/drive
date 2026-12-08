@@ -98,8 +98,12 @@ export async function getSettings(_req: Request, res: Response) {
   res.json({ settings: await settingsService.listSettings() });
 }
 
+const KNOWN_SETTING_KEYS = Object.values(settingsService.SETTING_KEYS) as [string, ...string[]];
+
 export async function updateSetting(req: Request, res: Response) {
-  const { key, value } = z.object({ key: z.string().min(1), value: z.string() }).parse(req.body);
+  const { key, value } = z
+    .object({ key: z.enum(KNOWN_SETTING_KEYS), value: z.string() })
+    .parse(req.body);
   await settingsService.setSetting({ userId: req.user!.id, key, value });
   res.json({ message: "Paramètre mis à jour." });
 }
