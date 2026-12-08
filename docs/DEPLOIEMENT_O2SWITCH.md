@@ -117,6 +117,14 @@ STORAGE_TMP=/home/<utilisateur_cpanel>/private/equilibre-drive/storage-tmp
 FRONTEND_DIST_PATH=/home/<utilisateur_cpanel>/equilibredrive/frontend/dist
 ```
 
+> **Attention** : `FRONTEND_DIST_PATH` doit pointer sur le dossier `frontend/dist`
+> (le **build**), jamais sur `frontend` seul. Une erreur ici fait servir le code
+> source du frontend tel quel (`frontend/index.html`, qui référence
+> `/src/main.tsx`) au lieu du build compilé — symptômes observés : écran blanc,
+> erreur CSP "Executing inline script violates..." dans la console, et erreur
+> "Failed to load module script... MIME type application/octet-stream" (le
+> fichier `.tsx` brut n'a pas de type MIME JavaScript reconnu).
+
 `.env` ne doit **jamais** être commité ni placé dans un répertoire public — il reste à la
 racine de `backend/`, lu automatiquement au démarrage.
 
@@ -128,7 +136,7 @@ App », qui propose aussi un **« Run NPM Install »** équivalent aux commandes
 ```powershell
 # Backend
 cd equilibredrive/backend
-npm install
+npm install --include=dev   # voir note ci-dessous : obligatoire pour compiler
 npx prisma generate
 npx prisma migrate deploy   # applique les migrations existantes (voir note ci-dessous)
 npm run build               # compile TypeScript → backend/dist
@@ -140,16 +148,35 @@ npm install
 npm run build                # génère frontend/dist, servi par le backend
 ```
 
-> **Note sur les migrations** : ce dépôt ne contient pas encore de migration Prisma
-> générée (`backend/prisma/migrations/` est vide), faute d'accès à une base de données
-> réelle pendant le développement. **Avant la première mise en production**, générer la
-> migration initiale contre la base o2switch réelle :
+> **Note sur `npm install --include=dev`** : `.env` fixe `NODE_ENV=production`, et
+> `npm install` en tient compte en ignorant les `devDependencies` par défaut — ce
+> qui inclut `typescript` et `tsc-alias`, nécessaires pour `npm run build`. Sans
+> `--include=dev`, `npm run build` échoue avec `tsc : commande introuvable` et
+> `dist/` reste incomplet (`bootstrap:admin:prod` échoue alors avec
+> `Cannot find module '.../dist/scripts/bootstrapAdmin.js'`). Si vous utilisez le
+> bouton **« Run NPM Install »** de l'interface cPanel plutôt que cette commande en
+> terminal, le même problème peut se reproduire — vérifiez toujours que
+> `npm run build` se termine sans erreur avant de continuer.
+
+> **Note sur les migrations** : sur un hébergement mutualisé, l'utilisateur MySQL
+> n'a jamais le droit `CREATE DATABASE`, qui est nécessaire à la "shadow database"
+> que `prisma migrate dev` crée pour calculer les changements. Cette commande
+> échoue donc systématiquement ici avec l'erreur `P3014`/`P1010`
+> ("was denied access"). Procédure de remplacement, qui ne touche jamais de base
+> temporaire (**à faire une seule fois, pour la toute première mise en service**,
+> depuis l'environnement virtuel Node qui a accès à `DATABASE_URL`) :
 > ```powershell
-> npx prisma migrate dev --name init
+> mkdir -p prisma/migrations/<horodatage>_init
+> npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/<horodatage>_init/migration.sql
+> npx prisma db execute --file prisma/migrations/<horodatage>_init/migration.sql --schema prisma/schema.prisma
+> npx prisma migrate resolve --applied <horodatage>_init
 > ```
-> (à lancer une seule fois, depuis un environnement ayant accès à `DATABASE_URL` ; le
-> fichier de migration généré doit ensuite être commité dans le dépôt). Les mises à jour
-> suivantes utiliseront `npx prisma migrate deploy`, sans régénérer de migration.
+> (remplacer `<horodatage>` par ex. `20261208000000`). Le fichier de migration
+> généré doit ensuite être commité dans le dépôt. Les mises à jour suivantes, une
+> fois le schéma modifié, répètent le même principe (`migrate diff` puis
+> `db execute` puis `migrate resolve --applied`) plutôt que `migrate dev` — ou
+> `migrate deploy` si la migration a déjà été appliquée ailleurs (ex. en local
+> avec une base de test) et qu'il ne reste qu'à rejouer un fichier déjà généré.
 
 Redémarrer l'application depuis l'interface cPanel (bouton **Restart**) après chaque
 build pour que Passenger recharge le nouveau code.

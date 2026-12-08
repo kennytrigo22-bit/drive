@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Form controls don't inherit the page's dark-mode text color by default in
+   every browser, which makes typed text invisible against a dark background
+   (black text on a dark input). Apply it to all of them once, here, instead
+   of on every individual <input>/<select>/<textarea>. */
+@layer base {
+  input, select, textarea {
+    @apply text-ink dark:text-ink-inverted;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
