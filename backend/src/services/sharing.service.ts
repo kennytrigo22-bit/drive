@@ -3,12 +3,9 @@ import { env } from "@/config/env";
 import { requireFolderAccess, requireFileAccess } from "@/services/permission.service";
 import { sendShareNotificationEmail } from "@/services/mail.service";
 import { logActivity } from "@/services/activityLog.service";
+import { isInternalEmail } from "@/services/settings.service";
 import { AppError } from "@/middlewares/errorHandler";
 import type { AccessLevel, Share } from "@prisma/client";
-
-function isInternalEmail(email: string): boolean {
-  return email.toLowerCase().endsWith(`@${env.INTERNAL_EMAIL_DOMAIN.toLowerCase()}`);
-}
 
 async function findOrCreateUserForShare(email: string) {
   const normalized = email.trim().toLowerCase();
@@ -18,7 +15,7 @@ async function findOrCreateUserForShare(email: string) {
     data: {
       email: normalized,
       displayName: normalized.split("@")[0]!,
-      type: isInternalEmail(normalized) ? "INTERNAL" : "EXTERNAL",
+      type: (await isInternalEmail(normalized)) ? "INTERNAL" : "EXTERNAL",
     },
   });
 }

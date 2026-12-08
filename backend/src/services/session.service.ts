@@ -1,6 +1,6 @@
 import { prisma } from "@/config/prisma";
-import { env } from "@/config/env";
 import { generateToken, sha256Hex } from "@/utils/crypto";
+import { getSettingNumber, SETTING_KEYS } from "@/services/settings.service";
 import type { UserSession } from "@prisma/client";
 
 const SESSION_COOKIE_NAME = "ed_session";
@@ -15,7 +15,8 @@ export async function createSession(params: {
 }): Promise<{ session: UserSession; rawToken: string; csrfToken: string }> {
   const rawToken = generateToken(32);
   const csrfToken = generateToken(32);
-  const expiresAt = new Date(Date.now() + env.SESSION_MAX_DURATION_HOURS * 60 * 60 * 1000);
+  const maxDurationHours = await getSettingNumber(SETTING_KEYS.SESSION_MAX_DURATION_HOURS);
+  const expiresAt = new Date(Date.now() + maxDurationHours * 60 * 60 * 1000);
 
   const session = await prisma.userSession.create({
     data: {
@@ -66,6 +67,10 @@ export async function revokeAllOtherSessions(userId: string, keepSessionId: stri
     where: { userId, id: { not: keepSessionId }, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+}
+
+export async function revokeAllSessions(userId: string): Promise<void> {
+  await prisma.userSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
 }
 
 export async function listActiveSessions(userId: string): Promise<UserSession[]> {

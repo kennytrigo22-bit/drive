@@ -1,17 +1,13 @@
 import { prisma } from "@/config/prisma";
-import { env } from "@/config/env";
 import { requestOtp, verifyOtp, OtpError } from "@/services/otp.service";
 import { sendOtpEmail } from "@/services/mail.service";
+import { isInternalEmail, getSettingNumber, SETTING_KEYS } from "@/services/settings.service";
 import type { User } from "@prisma/client";
 
 export class AuthError extends Error {
   constructor(public code: string, message: string) {
     super(message);
   }
-}
-
-function isInternalEmail(email: string): boolean {
-  return email.toLowerCase().endsWith(`@${env.INTERNAL_EMAIL_DOMAIN.toLowerCase()}`);
 }
 
 /**
@@ -24,7 +20,7 @@ async function resolveEligibleUser(email: string): Promise<User | null> {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return existing;
 
-  if (isInternalEmail(email)) {
+  if (await isInternalEmail(email)) {
     // Auto-provision internal collaborators on first login attempt.
     return prisma.user.create({
       data: { email, displayName: email.split("@")[0]!, type: "INTERNAL" },
@@ -48,7 +44,8 @@ export async function startLogin(params: { email: string; ipAddress?: string }):
   if (!user || user.status !== "ACTIVE") return;
 
   const { code } = await requestOtp({ email, purpose: "login", userId: user.id, ipAddress: params.ipAddress });
-  await sendOtpEmail(email, code, env.OTP_TTL_MINUTES);
+  const ttlMinutes = await getSettingNumber(SETTING_KEYS.OTP_TTL_MINUTES);
+  await sendOtpEmail(email, code, ttlMinutes);
 }
 
 export async function completeLogin(params: {

@@ -15,7 +15,7 @@ async function folderIdOfFile(req: Request): Promise<string | null> {
   return file?.folderId ?? null;
 }
 
-fileRouter.post("/upload", upload.array("files"), asyncHandler(fileController.uploadFiles));
+fileRouter.post("/upload", upload("files"), asyncHandler(fileController.uploadFiles));
 fileRouter.get("/:fileId", requireFolderUnlocked(folderIdOfFile), asyncHandler(fileController.properties));
 fileRouter.get("/:fileId/download", requireFolderUnlocked(folderIdOfFile), asyncHandler(fileController.download));
 fileRouter.patch("/:fileId", asyncHandler(fileController.rename));

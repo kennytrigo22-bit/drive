@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { env, isProduction } from "@/config/env";
+import { isProduction } from "@/config/env";
 import { startLogin, completeLogin, AuthError } from "@/services/auth.service";
 import { createSession, revokeSession, revokeAllOtherSessions, listActiveSessions, SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } from "@/services/session.service";
 import { logActivity } from "@/services/activityLog.service";
@@ -31,13 +31,13 @@ export async function verifyCode(req: Request, res: Response) {
 
   try {
     const user = await completeLogin({ email, code, ipAddress: req.ip });
-    const { rawToken, csrfToken } = await createSession({
+    const { rawToken, csrfToken, session } = await createSession({
       userId: user.id,
       userAgent: req.get("user-agent"),
       ipAddress: req.ip,
     });
 
-    const maxAgeMs = env.SESSION_MAX_DURATION_HOURS * 60 * 60 * 1000;
+    const maxAgeMs = session.expiresAt.getTime() - Date.now();
     res.cookie(SESSION_COOKIE_NAME, rawToken, cookieOptions(maxAgeMs));
     // CSRF cookie is intentionally NOT httpOnly: the frontend reads it to echo it back as a header.
     res.cookie(CSRF_COOKIE_NAME, csrfToken, { ...cookieOptions(maxAgeMs), httpOnly: false });

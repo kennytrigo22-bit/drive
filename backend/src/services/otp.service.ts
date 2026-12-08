@@ -2,6 +2,7 @@ import { prisma } from "@/config/prisma";
 import { env } from "@/config/env";
 import { generateOtpCode, hashSecret, verifySecret } from "@/utils/crypto";
 import { logActivity } from "@/services/activityLog.service";
+import { getSettingNumber, SETTING_KEYS } from "@/services/settings.service";
 
 export type OtpPurpose = "login" | "external_access";
 
@@ -38,9 +39,10 @@ export async function requestOtp(params: {
     await prisma.otpCode.update({ where: { id: recent.id }, data: { consumedAt: new Date() } });
   }
 
+  const ttlMinutes = await getSettingNumber(SETTING_KEYS.OTP_TTL_MINUTES);
   const code = generateOtpCode(env.OTP_LENGTH);
   const codeHash = await hashSecret(code);
-  const expiresAt = new Date(Date.now() + env.OTP_TTL_MINUTES * 60 * 1000);
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
   await prisma.otpCode.create({
     data: {

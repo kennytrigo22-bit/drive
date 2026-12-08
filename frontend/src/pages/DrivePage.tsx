@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Folder, FileText, Upload, FolderPlus, Star, Trash2, Download, LogOut } from "lucide-react";
+import { Folder, FileText, Upload, FolderPlus, Star, Trash2, Download, LogOut, ShieldCheck } from "lucide-react";
 import {
   listFolder, createFolder, deleteFolder, deleteFile, uploadFiles,
   toggleFileFavorite, toggleFolderFavorite, getBreadcrumb, fileDownloadUrl,
@@ -11,7 +11,15 @@ import type { FolderItem, FileItem, BreadcrumbEntry } from "@/types/drive";
 import { FilePreviewModal } from "@/components/preview/FilePreviewModal";
 import type { AuthUser } from "@/types/auth";
 
-export function DrivePage({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
+export function DrivePage({
+  user,
+  onLogout,
+  onOpenAdmin,
+}: {
+  user: AuthUser;
+  onLogout: () => void;
+  onOpenAdmin: () => void;
+}) {
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbEntry[]>([]);
   const [folders, setFolders] = useState<FolderItem[]>([]);
@@ -80,6 +88,9 @@ export function DrivePage({ user, onLogout }: { user: AuthUser; onLogout: () => 
         </div>
         <SidebarItem icon={<Folder size={16} />} label="Mon Drive" active onClick={() => setCurrentFolderId(null)} />
         <div className="flex-1" />
+        {user.isAdmin && (
+          <SidebarItem icon={<ShieldCheck size={16} />} label="Administration" onClick={onOpenAdmin} />
+        )}
         <div className="px-2 py-2 border-t border-border-light dark:border-border-dark text-xs text-ink-muted truncate">
           {user.email}
         </div>
