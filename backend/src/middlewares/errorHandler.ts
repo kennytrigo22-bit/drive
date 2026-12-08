@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
+import { MulterError } from "multer";
 import { isProduction } from "@/config/env";
 
 export class AppError extends Error {
@@ -16,6 +17,11 @@ export function notFoundHandler(_req: Request, res: Response) {
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof ZodError) {
     return res.status(400).json({ error: "VALIDATION_ERROR", details: err.flatten() });
+  }
+
+  if (err instanceof MulterError) {
+    const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    return res.status(status).json({ error: `UPLOAD_${err.code}`, message: err.message });
   }
 
   if (err instanceof AppError) {

@@ -1,3 +1,11 @@
+// Prisma represents BigInt columns (file sizes, quotas) as native JS BigInt, which
+// JSON.stringify cannot serialize by default — express's res.json would throw on any
+// response containing one. Serializing as a string keeps exact byte values intact
+// (a plain number would lose precision above 2^53 bytes, i.e. multi-petabyte files).
+(BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
+  return this.toString();
+};
+
 import express from "express";
 import cookieParser from "cookie-parser";
 import compression from "compression";

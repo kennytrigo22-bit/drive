@@ -1,0 +1,157 @@
+import { prisma } from "@/config/prisma";
+import { requireFolderAccess, getEffectiveFolderAccess } from "@/services/permission.service";
+import { logActivity } from "@/services/activityLog.service";
+import { AppError } from "@/middlewares/errorHandler";
+import type { Folder } from "@prisma/client";
+
+const RESERVED_NAME_CHARS = /[\\/:*?"<>|]/;
+
+function assertValidName(name: string): void {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 255 || RESERVED_NAME_CHARS.test(trimmed)) {
+    throw new AppError(400, "INVALID_NAME", "Nom de dossier invalide.");
+  }
+}
+
+async function buildPath(parentId: string | null): Promise<string> {
+  if (!parentId) return "/";
+  const parent = await prisma.folder.findUnique({ where: { id: parentId } });
+  if (!parent) throw new AppError(404, "PARENT_NOT_FOUND", "Dossier parent introuvable.");
+  return `${parent.path}${parent.id}/`;
+}
+
+export async function createFolder(params: { userId: string; name: string; parentId: string | null }): Promise<Folder> {
+  assertValidName(params.name);
+
+  if (params.parentId) {
+    await requireFolderAccess(params.userId, params.parentId, "EDITOR");
+  }
+
+  const path = await buildPath(params.parentId);
+  const existing = await prisma.folder.findFirst({
+    where: { parentId: params.parentId, name: params.name.trim(), ownerId: params.userId, trashedAt: null },
+  });
+  if (existing) throw new AppError(409, "NAME_CONFLICT", "Un dossier porte déjà ce nom ici.");
+
+  const folder = await prisma.folder.create({
+    data: { name: params.name.trim(), parentId: params.parentId, ownerId: params.userId, path },
+  });
+
+  await logActivity({ userId: params.userId, action: "FOLDER_CREATED", folderId: folder.id });
+  return folder;
+}
+
+export async function renameFolder(params: { userId: string; folderId: string; newName: string }): Promise<Folder> {
+  assertValidName(params.newName);
+  await requireFolderAccess(params.userId, params.folderId, "EDITOR");
+
+  const folder = await prisma.folder.update({
+    where: { id: params.folderId },
+    data: { name: params.newName.trim() },
+  });
+
+  await logActivity({ userId: params.userId, action: "FOLDER_RENAMED", folderId: folder.id });
+  return folder;
+}
+
+/** Recomputes `path` for a folder and all of its descendants after a move. */
+async function repathSubtree(folderId: string, newPath: string): Promise<void> {
+  await prisma.folder.update({ where: { id: folderId }, data: { path: newPath } });
+  const children = await prisma.folder.findMany({ where: { parentId: folderId } });
+  for (const child of children) {
+    await repathSubtree(child.id, `${newPath}${folderId}/`);
+  }
+}
+
+export async function moveFolder(params: { userId: string; folderId: string; newParentId: string | null }): Promise<Folder> {
+  const folder = await prisma.folder.findUniqueOrThrow({ where: { id: params.folderId } });
+  await requireFolderAccess(params.userId, params.folderId, "EDITOR");
+
+  if (params.newParentId) {
+    await requireFolderAccess(params.userId, params.newParentId, "EDITOR");
+
+    if (params.newParentId === params.folderId) {
+      throw new AppError(400, "INVALID_MOVE", "Un dossier ne peut pas être déplacé dans lui-même.");
+    }
+    const target = await prisma.folder.findUniqueOrThrow({ where: { id: params.newParentId } });
+    if (target.path.includes(`/${params.folderId}/`)) {
+      throw new AppError(400, "INVALID_MOVE", "Un dossier ne peut pas être déplacé dans l'un de ses sous-dossiers.");
+    }
+  }
+
+  const newPath = await buildPath(params.newParentId);
+  const updated = await prisma.folder.update({
+    where: { id: params.folderId },
+    data: { parentId: params.newParentId },
+  });
+  await repathSubtree(updated.id, newPath);
+
+  await logActivity({ userId: params.userId, action: "FOLDER_MOVED", folderId: folder.id });
+  return updated;
+}
+
+export async function deleteFolder(params: { userId: string; folderId: string }): Promise<void> {
+  await requireFolderAccess(params.userId, params.folderId, "EDITOR");
+  await prisma.folder.update({ where: { id: params.folderId }, data: { trashedAt: new Date() } });
+  await logActivity({ userId: params.userId, action: "FOLDER_DELETED", folderId: params.folderId });
+}
+
+export async function restoreFolder(params: { userId: string; folderId: string }): Promise<void> {
+  await requireFolderAccess(params.userId, params.folderId, "EDITOR");
+  await prisma.folder.update({ where: { id: params.folderId }, data: { trashedAt: null } });
+  await logActivity({ userId: params.userId, action: "FOLDER_RESTORED", folderId: params.folderId });
+}
+
+export async function listFolderContents(params: { userId: string; folderId: string | null }) {
+  if (params.folderId) {
+    await requireFolderAccess(params.userId, params.folderId, "VIEWER");
+  }
+
+  const [folders, files] = await Promise.all([
+    prisma.folder.findMany({
+      where: { parentId: params.folderId, trashedAt: null },
+      orderBy: { name: "asc" },
+    }),
+    prisma.file.findMany({
+      where: { folderId: params.folderId, trashedAt: null },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  // Folders not owned by the requester are only visible if an explicit/inherited
+  // grant exists for them — filter defensively in case of future query changes.
+  const visibleFolders = [];
+  for (const folder of folders) {
+    if (folder.ownerId === params.userId) {
+      visibleFolders.push(folder);
+      continue;
+    }
+    const access = await getEffectiveFolderAccess(params.userId, folder.id);
+    if (access) visibleFolders.push(folder);
+  }
+
+  return { folders: visibleFolders, files };
+}
+
+export async function getBreadcrumb(folderId: string): Promise<Folder[]> {
+  const folder = await prisma.folder.findUniqueOrThrow({ where: { id: folderId } });
+  const ancestorIds = folder.path.split("/").filter(Boolean);
+  const ancestors = ancestorIds.length
+    ? await prisma.folder.findMany({ where: { id: { in: ancestorIds } } })
+    : [];
+  const byId = new Map(ancestors.map((f) => [f.id, f]));
+  return [...ancestorIds.map((id) => byId.get(id)!).filter(Boolean), folder];
+}
+
+export async function toggleFavoriteFolder(userId: string, folderId: string, favorite: boolean): Promise<void> {
+  await requireFolderAccess(userId, folderId, "VIEWER");
+  if (favorite) {
+    await prisma.favorite.upsert({
+      where: { userId_folderId: { userId, folderId } },
+      update: {},
+      create: { userId, folderId },
+    });
+  } else {
+    await prisma.favorite.deleteMany({ where: { userId, folderId } });
+  }
+}

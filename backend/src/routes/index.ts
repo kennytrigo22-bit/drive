@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { authRouter } from "@/routes/auth.routes";
+import { folderRouter } from "@/routes/folder.routes";
+import { fileRouter } from "@/routes/file.routes";
+import { trashRouter } from "@/routes/trash.routes";
 
 export const apiRouter = Router();
 
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/folders", folderRouter);
+apiRouter.use("/files", fileRouter);
+apiRouter.use("/trash", trashRouter);
